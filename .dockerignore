@@ -1,0 +1,7 @@
+# Only the app itself is packaged. Personal data never goes into the package.
+*
+!package.json
+!package-lock.json
+!server
+!scripts
+!public

@@ -1,0 +1,27 @@
+# Settings for hosting on Fly.io. The app name is also the web address (name.fly.dev).
+app = "your-app-name"
+primary_region = "ord"   # pick the region nearest you
+
+[build]
+
+[env]
+  # The model that scores job matches. claude-haiku-5-5 is the low-cost choice.
+  # claude-sonnet-5-5 or claude-opus-5-5 judge better and cost more.
+  TRACKER_MODEL = "claude-haiku-5-5"
+  # Most roles scored in one run. Safe to keep high on the low-cost model.
+  TRACKER_REC_LIMIT = "6000"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "off"   # stay on so the nightly scan runs
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

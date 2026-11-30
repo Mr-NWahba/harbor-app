@@ -1,0 +1,51 @@
+# ---- Personal data: never commit ----
+# The export of real roles, contacts and work emails
+data/
+# Any re-exports or backups made later
+exports/
+backups/
+*.backup
+*.bak
+
+# ---- The app's database (will hold the same personal data) ----
+var/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# ---- Secrets: API keys, Google sign-in tokens ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials*.json
+client_secret*.json
+token*.json
+secrets/
+
+# ---- Resumes and other personal documents ----
+*.pdf
+*.docx
+*.doc
+*.zip
+
+# ---- Installed packages and build output ----
+node_modules/
+dist/
+build/
+
+# ---- Logs (can contain data from requests) ----
+logs/
+*.log
+
+# ---- Mac and editor clutter ----
+.DS_Store
+.vscode/
+.idea/
+
+# ---- Claude Code local settings ----
+.claude/settings.local.json

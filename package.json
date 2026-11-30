@@ -1,0 +1,21 @@
+{
+  "name": "job-search-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Private, single-user job search tracker. Runs locally.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "import": "node scripts/import.js",
+    "backup": "node scripts/backup.js",
+    "set-password": "node scripts/set-password.js",
+    "discover": "node scripts/discover.js",
+    "test": "node --test --test-timeout=20000 tests/*.test.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.8.0"
+  }
+}

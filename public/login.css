@@ -1,0 +1,21 @@
+/* Sign-in page. Same palette as the app, and nothing that says what the app is. */
+:root{--bg:#F5F1E9;--panel:#FFFEFB;--fg:#1F1B16;--muted:#655D52;--line:#E7E0D3;--accent:#1F1B16;--accent-fg:#FFFAF3;--warn:#B4432F;
+  --font:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--display:"Fraunces",Georgia,serif}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#191613;--panel:#24201B;--fg:#FFFAF3;--muted:#B8AE9F;--line:#3A342C;--accent:#FFFAF3;--accent-fg:#1F1B16;--warn:#ec8f7c;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+main{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:16px}
+form{width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:24px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:22px;font-weight:600;margin:0}
+label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:500;color:var(--muted)}
+input{font:inherit;font-size:16px;color:var(--fg);padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);width:100%}
+button{font:inherit;font-weight:500;cursor:pointer;padding:10px 14px;border:1px solid var(--accent);border-radius:8px;background:var(--accent);color:var(--accent-fg)}
+button[disabled]{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#msg{margin:0;font-size:14px;color:var(--warn)}
+h1{font-family:var(--display);font-weight:500;font-size:28px;letter-spacing:-.6px}
+form{border-radius:16px}
+input{border-radius:12px}
+button{border-radius:999px}

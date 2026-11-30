@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Harbor</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <a class="brand" href="#dashboard" aria-label="Harbor, home"><svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><rect width="34" height="34" rx="9" fill="#1F1B16"/><path d="M8.5 15.5a8.5 8.5 0 0 0 17 0" fill="none" stroke="#F5F1E9" stroke-width="2.6" stroke-linecap="round"/><path d="M12 25.5h10" fill="none" stroke="#F5F1E9" stroke-width="2.6" stroke-linecap="round" opacity=".45"/><circle cx="17" cy="10.5" r="2.7" fill="#EDA100"/></svg><span class="brand-name">Harbor</span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="#dashboard" data-nav="dashboard"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span class="lbl">Home</span></a>
+      <a href="#jobs" data-nav="jobs"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg><span class="lbl">Jobs</span><span class="count num" id="n-jobs"></span></a>
+      <a href="#map" data-nav="map"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span class="lbl">Map</span></a>
+      <a href="#pipeline" data-nav="pipeline"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></svg><span class="lbl">Pipeline</span><span class="count num" id="n-roles"></span></a>
+      <a href="#interviews" data-nav="interviews"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg><span class="lbl">Interviews</span><span class="count num" id="n-ivs"></span></a>
+      <a href="#funded" data-nav="funded"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18l5-6 4 3 7-9M15 6h5v5"/></svg><span class="lbl">Funded</span><span class="count num" id="n-funded"></span></a>
+      <a href="#resumes" data-nav="resumes"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4M9 12h6M9 16h6"/></svg><span class="lbl">Resumes</span><span class="count num" id="n-resumes"></span></a>
+      <a href="#analytics" data-nav="analytics"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="lbl">Analytics</span></a>
+    </nav>
+    <nav class="nav nav-foot" aria-label="Account">
+      <a href="#settings" data-nav="settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span class="lbl">Settings</span></a>
+      <a href="#" id="signout" hidden><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9"/></svg><span class="lbl">Sign out</span></a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="page">
+      <div id="backbar" hidden><button class="btn" id="back"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M8.5 2.5 4 7l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Back</button></div>
+      <p class="banner" id="banner" hidden></p>
+      <div id="ptools" hidden>
+        <div class="head"><h1>Pipeline</h1><div class="head-actions"><div class="seg" role="group" aria-label="Layout"><button id="m-board" aria-pressed="true">Board</button><button id="m-list" aria-pressed="false">List</button></div><button class="btn primary" data-new-role="">New role</button></div></div>
+        <div class="toolbar">
+          <input class="input" type="search" id="q" placeholder="Search company, role or contact" aria-label="Search roles">
+          <button class="chip" id="f-fresh" aria-pressed="false">Fresh</button>
+          <select class="input" id="f-loc" aria-label="Location"><option value="">Any location</option></select>
+          <button class="chip" id="f-due" aria-pressed="false">Follow-up due</button>
+          <span id="p-sortwrap"></span>
+        </div>
+      </div>
+      <div id="view"><div class="card empty">Loading your workspace…</div></div>
+    </div>
+  </main>
+</div>
+
+<dialog id="dlg-role"><form id="form-role">
+  <h1>New role</h1>
+  <label class="f">Paste a job link<span class="linkrow"><input class="input" id="a-link" type="url" placeholder="https://" autocomplete="off"><button type="button" class="btn" id="a-read">Read link</button></span></label>
+  <div class="small muted" id="a-linkmsg" aria-live="polite">Paste the posting's address and the details are filled in for you.</div>
+  <label class="f">Company<input class="input" id="a-company" required></label>
+  <label class="f">Role<input class="input" id="a-role" required></label>
+  <label class="f">Location<input class="input" id="a-location"></label>
+  <label class="f">Pay<input class="input" id="a-comp" placeholder="Optional"></label>
+  <label class="f">Posting link<input class="input" id="a-url" type="url" placeholder="https://"></label>
+  <label class="f">Stage<select class="input" id="a-status"></select></label>
+  <div class="actions" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save role</button></div>
+</form></dialog>
+<dialog id="dlg-lead"><form id="form-lead">
+  <h1>New funding lead</h1>
+  <label class="f">Company<input class="input" id="l-company" required></label>
+  <label class="f">Round and date<input class="input" id="l-round" placeholder="Series B, $40M, Nov 12"></label>
+  <label class="f">Source link<input class="input" id="l-url" type="url" placeholder="https://"></label>
+  <label class="f">Who to contact<input class="input" id="l-contact" placeholder="Name, title"></label>
+  <div class="actions" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save lead</button></div>
+</form></dialog>
+<dialog id="dlg-iv" class="wide"><form id="form-iv">
+  <h1 id="iv-title">Add interview</h1>
+  <label class="f">Role<select class="input" id="iv-role" required></select></label>
+  <div id="iv-new" class="formgrid" hidden><label class="f">Company<input class="input" id="iv-nco"></label><label class="f">Role title<input class="input" id="iv-nrole"></label><label class="f">How it reached you<select class="input" id="iv-nsrc"><option>LinkedIn inbound</option><option>Applied directly</option><option>Recruiter outreach</option><option>Referral</option><option>Other</option></select></label><label class="f">Location<input class="input" id="iv-nloc" placeholder="Remote, Chicago"></label></div>
+  <div class="formgrid"><label class="f">Round<input class="input" id="iv-round" list="iv-rounds" placeholder="Hiring manager"></label><label class="f">Format<select class="input" id="iv-format"><option>Video</option><option>Phone</option><option>Onsite</option></select></label></div>
+  <datalist id="iv-rounds"></datalist>
+  <div class="formgrid"><label class="f">Date<input class="input" type="date" id="iv-date"></label><label class="f">Time<input class="input" type="time" id="iv-time"></label></div>
+  <label class="f">Interviewing with<input class="input" id="iv-with" placeholder="Names and titles"></label>
+  <div class="formgrid"><label class="f">Status<select class="input" id="iv-status"></select></label><label class="f">Outcome<select class="input" id="iv-outcome"></select></label></div>
+  <label class="f">Prep notes<textarea class="input" id="iv-prep" rows="3" placeholder="Questions to ask, stories to tell, things to research."></textarea></label>
+  <label class="f">Debrief<textarea class="input" id="iv-notes" rows="3" placeholder="What they asked, how it went, next steps."></textarea></label>
+  <label class="check"><input type="checkbox" id="iv-thanks"> Thank-you note sent</label>
+  <div class="actions" style="justify-content:space-between"><button type="button" class="btn danger" id="iv-del" hidden>Delete</button><span class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save interview</button></span></div>
+</form></dialog>
+<div id="toast" hidden role="status"></div>
+<script src="store.js"></script>
+<script src="map-data.js"></script>
+<script src="jobs.js"></script>
+<script src="jobs-view.js"></script>
+<script src="search-settings.js"></script>
+<script src="dash.js"></script>
+<script src="role.js"></script>
+<script src="resume.js"></script>
+<script src="inbox.js"></script>
+<script src="fit.js"></script>
+<script src="flow.js"></script>
+<script src="funded.js"></script>
+<script src="analytics.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

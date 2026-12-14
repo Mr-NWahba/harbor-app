@@ -13,7 +13,7 @@ const dirTag = (r) => { const x = roleDirection(r); return x ? `<span class="tag
 // ---- Sort by, on Pipeline, Interviews and Home ----
 const ROLE_SORTS = [["found", "Newest first"], ["company", "Company A to Z"], ["role", "Job title A to Z"], ["applied", "Recently applied"], ["followup", "Follow-up soonest"], ["pay", "Highest pay"]];
 const IV_SORTS = [["next", "Next interview soonest"], ["company", "Company A to Z"], ["done", "Most rounds completed"], ["inbound", "Inbound first"], ["outbound", "Outbound first"]];
-const HOME_SORTS = [["found:-1", "Newest first"], ["company:1", "Company A to Z"], ["role:1", "Job title A to Z"], ["applied:-1", "Recently applied"], ["status:1", "Stage"], ["max:-1", "Highest pay"], ["min:1", "Lowest pay"]];
+const HOME_SORTS = [["found:-1", "Newest first"], ["company:1", "Company A to Z"], ["role:1", "Job title A to Z"], ["applied:-1", "Recently applied"], ["found:1", "Oldest first"], ["status:1", "Stage"], ["location:1", "Location A to Z"], ["max:-1", "Highest pay"], ["min:1", "Lowest pay"]];
 const sortSelect = (name, options, value) => `<label class="sortby">Sort by <select class="input" data-sortby="${name}" aria-label="Sort by">${options.map(([v, l]) => `<option value="${v}"${v === value ? " selected" : ""}>${l}</option>`).join("")}</select></label>`;
 const byCompany = (a, b) => a.company.localeCompare(b.company) || a.role.localeCompare(b.role);
 // Order roles for the Pipeline. Roles missing the value sorted on go last.
@@ -79,7 +79,8 @@ function homeFilters() {
   return `<div class="hfbar"><input class="input hf-q" id="hf-q" type="search" placeholder="Search company, title or location" autocomplete="off" value="${esc(HF.q)}" aria-label="Search your roles">
     <label class="sortby"><span>Came from</span><select class="input" data-hfdir aria-label="Inbound or outbound">${[["", "Anywhere"], ["Inbound", "Inbound"], ["Outbound", "Outbound"], ["none", "Not set"]].map(([v, l]) => `<option value="${v}"${HF.dir === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
     ${chip("live", "Hide rejected and withdrawn")}${chip("remote", "Remote")}${chip("pay", "Salary listed")}
-    ${hfOn() ? `<button type="button" class="link-btn" data-hf="clear">Clear filters</button>` : ""}</div>`;
+    ${hfOn() ? `<button type="button" class="link-btn" data-hf="clear">Clear filters</button>` : ""}
+    <span class="hf-sort">${sortSelect("home", HOME_SORTS.some(([v]) => v === D.sort + ":" + D.dir) ? HOME_SORTS : HOME_SORTS.concat([[D.sort + ":" + D.dir, "Custom, by column"]]), D.sort + ":" + D.dir)}</span></div>`;
 }
 // The table and the line under it. Redrawn by itself while typing in the search box, so the box keeps its place.
 function homeList() {
@@ -104,7 +105,7 @@ function vTracker() {
   R.forEach((r) => (r.activity || []).forEach((a) => acts.push({ r, a })));
   acts.sort((x, y) => String(y.a.at).localeCompare(String(x.a.at)));
 
-  return `<div class="head"><h1>Job tracker</h1><div class="head-actions">${sortSelect("home", HOME_SORTS.some(([v]) => v === D.sort + ":" + D.dir) ? HOME_SORTS : HOME_SORTS.concat([[D.sort + ":" + D.dir, "Custom, by column"]]), D.sort + ":" + D.dir)}<a class="btn" href="#jobs">Find roles</a><button class="btn primary" data-new-role="">New role</button></div></div>
+  return `<div class="head"><h1>Job tracker</h1><div class="head-actions"><a class="btn" href="#jobs">Find roles</a><button class="btn primary" data-new-role="">New role</button></div></div>
   ${reviewCard()}
   ${inboxCard()}
   <div class="stagebar" role="group" aria-label="Stages">${STAGES.map((s) => `<button class="stagestep" data-dstage="${s}" aria-pressed="${D.stage === s}"><b class="num">${count(s)}</b><span>${s === "Approved" ? "In queue" : s}</span></button>`).join("")}</div>

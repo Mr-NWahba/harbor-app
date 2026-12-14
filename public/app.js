@@ -110,7 +110,11 @@ function vCompanies(){
   return `<div class="head"><h1>Companies</h1></div>${ks.length?`<div class="grid">${ks.map(k=>`<a class="card cocard" href="#co-${k}"><div class="avatar">${esc(m[k].name.charAt(0).toUpperCase())}</div><div style="min-width:0"><div class="trunc"><b>${esc(m[k].name)}</b></div><div class="small muted">${m[k].n} role${m[k].n===1?"":"s"} · ${m[k].a} applied${m[k].l?" · funding lead":""}</div></div></a>`).join("")}</div>`:`<div class="card empty">Companies appear here once a role or funding lead is tracked.</div>`}`;
 }
 const LOGOS=new Set(["abnormal-ai","abridge","anduril","anthropic","applied-compute","applied-intuition","arena","baseten","bedrock-robotics","black-forest-labs","canva","chai-discovery","clay","clickhouse","cognition","cohere","cribl","crusoe","cyera","databricks","decagon","drivenets","elevenlabs","eliseai","etched","evenup","exa","factory","fal","figure","fireworks","flapping-airplanes","fluidstack","fractile","gamma","generalist","glean","grafana","granola","halter","handshake","harvey","helsing","higgsfield","isomorphic-labs","lambda","langchain","legora","lovable","matx","mercor","mistral","modal","n8n","notion","nscale","openai","openevidence","parallel","periodic-labs","perplexity","physical-intelligence","positron-ai","profound","ramp","reflection","render","replit","rippling","rogo","runway-ai","saronic","serval","shield-ai","sierra","simile","skild","skydio","stripe","suno","supabase","synthesia","temporal","thinking-machines-lab","together-ai","turbopuffer","upwind","vast-data","vercel","waymo","wayve","wonderful","zipline"]);
-function ava(name,sl){const l=esc(String(name||"?").charAt(0).toUpperCase());return `<div class="avatar logo"><img src="logos/${esc(sl)}.png?v=4${S.cos&&S.cos[sl]&&S.cos[sl].website?"-"+S.cos[sl].website.length:""}" alt="" loading="lazy" data-l="${l}"></div>`}
+// A company website as typed ("acme.com", "www.acme.com/about") tidied to its https address. "" when it is not one.
+function siteUrl(v){v=String(v||"").trim();if(!v)return"";if(!/^[a-z]+:\/\//i.test(v))v="https://"+v;v=v.replace(/^http:\/\//i,"https://");try{const u=new URL(v);return u.protocol==="https:"&&/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname)?u.origin:""}catch(e){return""}}
+// Remember a company's website, so its logo can be fetched from there. Used when a role is added by hand.
+function saveCoSite(company,site){const sl=slug(company);if(!site||!sl||((S.cos[sl]||{}).website===site))return;put("companies/"+sl,{name:company,website:site},!S.cos[sl])}
+function ava(name,sl){const l=esc(String(name||"?").charAt(0).toUpperCase());return `<div class="avatar logo"><img src="logos/${esc(sl)}.png?v=5${S.cos&&S.cos[sl]&&S.cos[sl].website?"-"+S.cos[sl].website.length:""}" alt="" loading="lazy" data-l="${l}"></div>`}
 document.addEventListener("error",e=>{const t=e.target;if(t&&t.tagName==="IMG"&&t.dataset.l&&t.parentNode){const p=t.parentNode;p.classList.remove("logo");p.textContent=t.dataset.l}},true);
 S.dir=[];ui.cf={q:"",view:"all",stage:"",region:"",day:""};
 const STAGE_ORDER=["Seed","Series A","Series B","Series C","Series D","Series E or later","Public","Subsidiary","Unknown"];
@@ -196,18 +200,60 @@ view.addEventListener("click",e=>{const b=e.target.closest("[data-ivmode]");if(b
 let ivEdit=null, ivDelArmed=false;
 $("iv-status").innerHTML=IV_STATUS.map(s=>`<option>${s}</option>`).join("");
 $("iv-outcome").innerHTML=IV_OUT.map(s=>`<option>${s}</option>`).join("");
-$("iv-rounds").innerHTML=IV_ROUNDS.map(s=>`<option value="${s}"></option>`).join("");
+// ---- The interview form: a searchable role field, round buttons, and the rest folded away until needed ----
+const IV_QUICK=["Recruiter screen","Hiring manager","Panel","Final"], IV_RANK={Interviewing:0,Applied:1,Approved:2,"Needs review":3,Offer:4,Rejected:5,Withdrew:6};
+let ivPick={open:false,q:"",ended:false};
+function ivRolePaint(keep){
+  const box=$("iv-rolebox"), rid=$("iv-role").value, r=role(rid);
+  if(!ivPick.open&&rid==="__new"){box.innerHTML=`<div class="iv-picked"><span class="gmp-plus">+</span><span class="gmp-main"><b>A new role</b><span>Fill in the company and title below. It is added to your tracker in Interviewing.</span></span><button type="button" class="link-btn" data-ivpick="open">Change</button></div>`;return}
+  if(!ivPick.open&&r){box.innerHTML=`<div class="iv-picked">${ava(r.company,slug(r.company))}<span class="gmp-main"><b>${esc(r.company)}</b><span>${esc(r.role)}</span></span><span class="tag" style="${cvar(r.status)}">${esc(r.status==="Approved"?"In queue":r.status)}</span><button type="button" class="link-btn" data-ivpick="open">Change</button></div>`;return}
+  const words=ivPick.q.toLowerCase().split(/\s+/).filter(Boolean), hit=x=>{const t=(x.company+" "+x.role+" "+(x.location||"")).toLowerCase();return words.every(w=>t.includes(w))};
+  const live=x=>ivPick.ended||!ENDED.includes(x.status), rs=S.roles.filter(x=>live(x)&&hit(x)).sort((a,b)=>(IV_RANK[a.status]??9)-(IV_RANK[b.status]??9)||a.company.localeCompare(b.company)||a.role.localeCompare(b.role));
+  const hidden=S.roles.filter(x=>!live(x)&&hit(x)).length;
+  const row=x=>`<button type="button" class="gmp-row" data-ivpick="${esc(x.id)}">${ava(x.company,slug(x.company))}<span class="gmp-main"><b>${esc(x.company)}</b><span>${esc(x.role)}</span></span><span class="tag" style="${cvar(x.status)}">${esc(x.status==="Approved"?"In queue":x.status)}</span></button>`;
+  const fresh=`<button type="button" class="gmp-row new" data-ivpick="__new"><span class="gmp-plus">+</span><span class="gmp-main"><b>A role that is not in my tracker yet</b><span>${words.length?"Add it with the interview":"For example a recruiter reached out and booked a call"}</span></span></button>`;
+  const list=`${rs.slice(0,40).map(row).join("")}${rs.length>40?`<div class="small muted gmp-more">${rs.length-40} more. Type to narrow the list.</div>`:""}${!rs.length?`<div class="muted gmp-none">No role matches${words.length?` "${esc(ivPick.q)}"`:""}.</div>`:""}${fresh}${hidden&&!ivPick.ended?`<button type="button" class="link-btn gmp-more" data-ivpick="ended">Also show ${hidden} rejected or withdrawn role${hidden===1?"":"s"}</button>`:""}`;
+  if(keep&&$("iv-picklist")){$("iv-picklist").innerHTML=list;return}
+  box.innerHTML=`<input class="input" id="iv-q" type="search" placeholder="Search by company or title" autocomplete="off" value="${esc(ivPick.q)}"><div class="gmp-list iv-list" id="iv-picklist">${list}</div>`;
+}
+function ivRoundPaint(){
+  const v=$("iv-round").value.trim(), other=!!v&&!IV_QUICK.includes(v)||$("iv-round").dataset.other==="1";
+  $("iv-roundchips").innerHTML=IV_QUICK.map(x=>`<button type="button" class="chip" data-ivround="${esc(x)}" aria-pressed="${!other&&v===x}">${esc(x)}</button>`).join("")+`<button type="button" class="chip" data-ivround="" aria-pressed="${other}">Another round</button>`;
+  $("iv-round").hidden=!other;
+}
+function ivWhenPaint(){const w=$("iv-wait").checked;$("iv-when").hidden=w}
+$("form-iv").addEventListener("click",e=>{
+  let b=e.target.closest("[data-ivpick]");
+  if(b){const v=b.dataset.ivpick;
+    if(v==="open"){ivPick={open:true,q:"",ended:false};ivRolePaint();$("iv-new").hidden=true;const q=$("iv-q");q&&q.focus();return}
+    if(v==="ended"){ivPick.ended=true;ivRolePaint(true);return}
+    $("iv-role").value=v;ivPick.open=false;ivRolePaint();$("iv-new").hidden=v!=="__new";
+    if(v==="__new"){if(ivPick.q&&!$("iv-nco").value)$("iv-nco").value=ivPick.q.trim();($("iv-nco").value?$("iv-nrole"):$("iv-nco")).focus()}
+    return}
+  b=e.target.closest("[data-ivround]");
+  if(b){const v=b.dataset.ivround;$("iv-round").dataset.other=v?"":"1";$("iv-round").value=v;ivRoundPaint();if(!v)$("iv-round").focus()}
+});
+$("form-iv").addEventListener("input",e=>{if(e.target.id==="iv-q"){ivPick.q=e.target.value;ivRolePaint(true)}});
+$("form-iv").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="iv-q"){e.preventDefault();const f=$("iv-picklist").querySelector("[data-ivpick]");f&&f.click()}});
+$("iv-wait").addEventListener("change",()=>{const w=$("iv-wait").checked;$("iv-status").value=w?"To be scheduled":$("iv-status").value==="To be scheduled"?"Scheduled":$("iv-status").value;ivWhenPaint()});
+$("iv-status").addEventListener("change",()=>{$("iv-wait").checked=$("iv-status").value==="To be scheduled";ivWhenPaint()});
 function openIv(id,roleId){
   const i=id?S.ivs.find(x=>x.id===id):null, g=(k,d)=>i&&i[k]!=null?i[k]:d;
   ivEdit=i?i.id:null;ivDelArmed=false;
   $("iv-title").textContent=i?"Edit interview":"Add interview";
-  $("iv-role").innerHTML=S.roles.slice().sort((a,b)=>a.company.localeCompare(b.company)).map(r=>`<option value="${esc(r.id)}">${esc(r.company)} · ${esc(r.role)}</option>`).join("")+(i?"":`<option value="__new">+ New role that is not tracked yet</option>`);
-  $("iv-role").value=g("roleId",roleId||(S.roles[0]?S.roles[0].id:"__new"));
-  ["iv-nco","iv-nrole","iv-nloc"].forEach(k=>{$(k).value=""});$("iv-new").hidden=$("iv-role").value!=="__new";
+  // Opened from a role or an existing interview, the role is already known. Otherwise the search comes first.
+  $("iv-role").value=g("roleId",roleId||"");ivPick={open:!$("iv-role").value,q:"",ended:false};
+  ["iv-nco","iv-nrole","iv-nloc","iv-nsite"].forEach(k=>{$(k).value=""});$("iv-new").hidden=true;
   $("iv-round").value=g("round","");$("iv-format").value=g("format","Video");$("iv-date").value=g("date","");$("iv-time").value=g("time","");
   $("iv-with").value=g("with","");$("iv-status").value=g("status","Scheduled");$("iv-outcome").value=g("outcome","Pending");
   $("iv-prep").value=g("prep","");$("iv-notes").value=g("notes","");$("iv-thanks").checked=!!g("thanks",false);
+  $("iv-round").dataset.other="";$("iv-wait").checked=$("iv-status").value==="To be scheduled";
+  // Folded parts open by themselves when they already hold something, or when the interview is over.
+  $("iv-more").open=!!(i&&(i.with||i.prep||(i.format&&i.format!=="Video")));
+  $("iv-after").open=!!(i&&(["Completed","Cancelled"].includes(i.status)||i.notes||i.thanks||(i.outcome&&i.outcome!=="Pending")||(i.status==="Scheduled"&&i.date&&i.date<today())));
+  ivRolePaint();ivRoundPaint();ivWhenPaint();
   $("iv-del").hidden=!i;$("iv-del").textContent="Delete";openDlg($("dlg-iv"));
+  if(ivPick.open){const q=$("iv-q");q&&q.focus()}
 }
 $("form-iv").addEventListener("submit",e=>{
   e.preventDefault();
@@ -215,10 +261,13 @@ $("form-iv").addEventListener("submit",e=>{
   if(rid==="__new"){
     const co=$("iv-nco").value.trim(), ti=$("iv-nrole").value.trim(), src=$("iv-nsrc").value;
     if(!co||!ti){toast("Add the company and the role title.");return}
+    const typed=$("iv-nsite").value.trim(), site=siteUrl(typed);
+    if(typed&&!site){toast("That website does not look right. Try something like company.com");$("iv-nsite").focus();return}
+    saveCoSite(co,site);
     rid=slug(co+"-"+ti);r=role(rid);
     if(!r){const body={company:co,role:ti,location:$("iv-nloc").value.trim(),postingUrl:"",status:"Interviewing",found:today(),contacts:[],notes:"",source:src,activity:[{at:new Date().toISOString(),text:src==="Applied directly"?"Applied directly, added when the interview was booked":"Added from "+src}]};put("roles/"+rid,body,true);r=Object.assign({id:rid},body)}
   }
-  if(!r){toast("Pick a role.");return}
+  if(!r){toast("Choose which role this interview is for.");if(!ivPick.open){ivPick.open=true;ivRolePaint()}const q=$("iv-q");q&&q.focus();return}
   const isNew=!ivEdit, id=ivEdit||("iv-"+Date.now().toString(36));
   const d={roleId:rid,round:$("iv-round").value.trim(),format:$("iv-format").value,date:$("iv-date").value,time:$("iv-time").value,with:$("iv-with").value.trim(),status:$("iv-status").value,outcome:$("iv-outcome").value,prep:$("iv-prep").value,notes:$("iv-notes").value,thanks:$("iv-thanks").checked};
   put("interviews/"+id,d,isNew).then(ok=>{
@@ -230,7 +279,6 @@ $("form-iv").addEventListener("submit",e=>{
       else put("roles/"+r.id,logged(r,what,ivPatch(d.round)))}
   });
 });
-$("iv-role").addEventListener("change",e=>{$("iv-new").hidden=e.target.value!=="__new";if(e.target.value==="__new")$("iv-nco").focus()});
 $("iv-del").addEventListener("click",()=>{
   if(!ivEdit)return;
   if(!ivDelArmed){ivDelArmed=true;$("iv-del").textContent="Confirm delete";return}
@@ -452,6 +500,8 @@ function readLink(){
     else linkNote(d.message||"That page could not be read. Type the company and role.","bad");
   }).catch(()=>linkNote("That page could not be read just now. Type the company and role.","bad")).finally(()=>{b.disabled=false;b.textContent="Read link"});
 }
+// A company already in the tracker brings its website with it.
+$("a-company").addEventListener("change",()=>{const c=S.cos[slug($("a-company").value)];if(c&&c.website&&!$("a-site").value)$("a-site").value=c.website.replace(/^https:\/\//,"")});
 $("a-read").addEventListener("click",readLink);
 $("a-link").addEventListener("paste",()=>setTimeout(readLink,0));
 $("a-link").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();readLink()}});
@@ -460,6 +510,9 @@ $("form-role").addEventListener("submit",e=>{
   const company=$("a-company").value.trim(), title=$("a-role").value.trim();if(!company||!title)return;
   const id=slug(company+"-"+title);
   if(role(id)){toast("That role is already tracked.");return}
+  const typed=$("a-site").value.trim(), site=siteUrl(typed);
+  if(typed&&!site){toast("That website does not look right. Try something like company.com");$("a-site").focus();return}
+  saveCoSite(company,site);
   const st=$("a-status").value, nj=NEWJOB&&NEWJOB.company===company&&NEWJOB.role===title?NEWJOB:null, done=()=>{closeDlg($("dlg-role"));toast("Role saved");location.hash="role-"+id};
   // A role the daily scan already holds goes in the same way as "Add to queue", so its resume and contacts start too.
   if(nj&&nj.id&&st==="Approved"){fetch("/api/jobs/track",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:nj.id})}).then(r=>r.json()).then(d=>{if(d&&d.roleId){closeDlg($("dlg-role"));toast("Added to your queue");location.hash="role-"+d.roleId}else toast("That could not be added just now.")}).catch(()=>toast("That could not be added just now."));return}
@@ -498,6 +551,7 @@ function start(){
   S.db.collection("funding").onSnapshot(s=>{S.funding={};s.docs.forEach(d=>{S.funding[d.id]=d.data()});safeRender()},()=>{});
   S.db.doc("settings/funding").onSnapshot(s=>{S.fundingStatus=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/zoominfo").onSnapshot(s=>{S.zoominfo=s.exists?s.data():null;safeRender()},()=>{});
+  S.db.doc("settings/contacts").onSnapshot(s=>{S.contacts=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/apply").onSnapshot(s=>{S.apply=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/gmail").onSnapshot(s=>{S.gmail=s.exists?s.data():null;safeRender()},()=>{});
   S.db.collection("inbox").onSnapshot(s=>{S.inbox={};s.docs.forEach(d=>{S.inbox[d.id]=d.data()});safeRender()},()=>{});

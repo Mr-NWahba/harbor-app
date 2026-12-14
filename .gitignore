@@ -16,6 +16,9 @@ var/
 *.sqlite
 *.sqlite3
 
+# ---- Your own starter settings (the example file is kept) ----
+config/starter.json
+
 # ---- Secrets: API keys, Google sign-in tokens ----
 .env
 .env.*

@@ -54,10 +54,11 @@
   <label class="f">Paste a job link<span class="linkrow"><input class="input" id="a-link" type="url" placeholder="https://" autocomplete="off"><button type="button" class="btn" id="a-read">Read link</button></span></label>
   <div class="small muted" id="a-linkmsg" aria-live="polite">Paste the posting's address and the details are filled in for you.</div>
   <label class="f">Company<input class="input" id="a-company" required></label>
+  <label class="f">Company website<input class="input" id="a-site" inputmode="url" autocomplete="off" placeholder="company.com"><span class="small muted fhint">Optional. The logo is taken from here. Useful when a role is confidential and has no posting.</span></label>
   <label class="f">Role<input class="input" id="a-role" required></label>
   <label class="f">Location<input class="input" id="a-location"></label>
   <label class="f">Pay<input class="input" id="a-comp" placeholder="Optional"></label>
-  <label class="f">Posting link<input class="input" id="a-url" type="url" placeholder="https://"></label>
+  <label class="f">Posting link, if there is one<input class="input" id="a-url" type="url" placeholder="https://"></label>
   <label class="f">Stage<select class="input" id="a-status"></select></label>
   <div class="actions" style="justify-content:flex-end"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save role</button></div>
 </form></dialog>
@@ -71,16 +72,25 @@
 </form></dialog>
 <dialog id="dlg-iv" class="wide"><form id="form-iv">
   <h1 id="iv-title">Add interview</h1>
-  <label class="f">Role<select class="input" id="iv-role" required></select></label>
-  <div id="iv-new" class="formgrid" hidden><label class="f">Company<input class="input" id="iv-nco"></label><label class="f">Role title<input class="input" id="iv-nrole"></label><label class="f">How it reached you<select class="input" id="iv-nsrc"><option>LinkedIn inbound</option><option>Applied directly</option><option>Recruiter outreach</option><option>Referral</option><option>Other</option></select></label><label class="f">Location<input class="input" id="iv-nloc" placeholder="Remote, Chicago"></label></div>
-  <div class="formgrid"><label class="f">Round<input class="input" id="iv-round" list="iv-rounds" placeholder="Hiring manager"></label><label class="f">Format<select class="input" id="iv-format"><option>Video</option><option>Phone</option><option>Onsite</option></select></label></div>
-  <datalist id="iv-rounds"></datalist>
-  <div class="formgrid"><label class="f">Date<input class="input" type="date" id="iv-date"></label><label class="f">Time<input class="input" type="time" id="iv-time"></label></div>
-  <label class="f">Interviewing with<input class="input" id="iv-with" placeholder="Names and titles"></label>
-  <div class="formgrid"><label class="f">Status<select class="input" id="iv-status"></select></label><label class="f">Outcome<select class="input" id="iv-outcome"></select></label></div>
-  <label class="f">Prep notes<textarea class="input" id="iv-prep" rows="3" placeholder="Questions to ask, stories to tell, things to research."></textarea></label>
-  <label class="f">Debrief<textarea class="input" id="iv-notes" rows="3" placeholder="What they asked, how it went, next steps."></textarea></label>
-  <label class="check"><input type="checkbox" id="iv-thanks"> Thank-you note sent</label>
+  <input type="hidden" id="iv-role">
+  <div class="f"><span>Which role?</span><div id="iv-rolebox"></div></div>
+  <div id="iv-new" class="iv-newbox" hidden>
+    <div class="formgrid"><label class="f">Company<input class="input" id="iv-nco" placeholder="Company name"></label><label class="f">Role title<input class="input" id="iv-nrole" placeholder="VP of Sales"></label></div>
+    <div class="formgrid"><label class="f">How it reached you<select class="input" id="iv-nsrc"><option>LinkedIn inbound</option><option>Applied directly</option><option>Recruiter outreach</option><option>Referral</option><option>Other</option></select></label><label class="f">Location, if you know it<input class="input" id="iv-nloc" placeholder="Remote, Chicago"></label></div>
+    <label class="f">Company website<input class="input" id="iv-nsite" inputmode="url" autocomplete="off" placeholder="company.com"><span class="small muted fhint">Optional. The logo is taken from here.</span></label>
+  </div>
+  <div class="f"><span>Which round?</span><div class="iv-chips" id="iv-roundchips"></div><input class="input" id="iv-round" placeholder="Name the round" hidden></div>
+  <div class="formgrid" id="iv-when"><label class="f">Date<input class="input" type="date" id="iv-date"></label><label class="f">Time<input class="input" type="time" id="iv-time"></label></div>
+  <label class="check"><input type="checkbox" id="iv-wait"> No date yet. I am waiting for it to be scheduled.</label>
+  <details class="iv-fold" id="iv-more"><summary>Add details <span class="muted">format, who you are meeting, prep notes</span></summary>
+    <div class="formgrid"><label class="f">Format<select class="input" id="iv-format"><option>Video</option><option>Phone</option><option>Onsite</option></select></label><label class="f">Interviewing with<input class="input" id="iv-with" placeholder="Names and titles"></label></div>
+    <label class="f">Prep notes<textarea class="input" id="iv-prep" rows="3" placeholder="Questions to ask, stories to tell, things to research."></textarea></label>
+  </details>
+  <details class="iv-fold" id="iv-after"><summary>After the interview <span class="muted">how it went and what happened next</span></summary>
+    <div class="formgrid"><label class="f">Status<select class="input" id="iv-status"></select></label><label class="f">Outcome<select class="input" id="iv-outcome"></select></label></div>
+    <label class="f">Debrief<textarea class="input" id="iv-notes" rows="3" placeholder="What they asked, how it went, next steps."></textarea></label>
+    <label class="check"><input type="checkbox" id="iv-thanks"> Thank-you note sent</label>
+  </details>
   <div class="actions" style="justify-content:space-between"><button type="button" class="btn danger" id="iv-del" hidden>Delete</button><span class="actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit">Save interview</button></span></div>
 </form></dialog>
 <div id="toast" hidden role="status"></div>

@@ -47,12 +47,14 @@ export async function publicUrl(raw, resolveHost = lookup) {
 // Fetch, following a few redirects by hand so every hop is checked.
 async function safeFetch(url, resolveHost) {
   let next = url;
-  for (let hop = 0; hop < 4; hop++) {
+  for (let hop = 0; hop < 5; hop++) {
     const u = await publicUrl(next, resolveHost);
     if (!u) return null;
     const res = await fetch(u, { headers: AGENT, redirect: "manual", signal: AbortSignal.timeout(15000) });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-      next = new URL(res.headers.get("location"), u).href;
+      // Some sites send a visitor to their plain http address first (kaltura.com does). Plain http is never
+      // fetched: the same address is tried over https instead, and every hop is still checked.
+      next = new URL(res.headers.get("location"), u).href.replace(/^http:\/\//i, "https://");
       continue;
     }
     if (!res.ok) return null;
@@ -210,9 +212,9 @@ export function createLogos({ store, jobs, dir, resolveHost = lookup }) {
     // A company with no board on file (one the user added by hand): work out its website from its name.
     if (!site && !board) site = await guessSite(s, nameFor(s));
     for (const candidate of [...new Set([site, ...sites].filter(Boolean))].slice(0, 3)) {
-      const origin = new URL(candidate).origin;
-      const html = (await getPage(candidate, resolveHost)).html;
-      for (const url of [...iconLinks(html, candidate).slice(0, 3), origin + "/apple-touch-icon.png", origin + "/favicon.ico"]) {
+      // Icons are looked for where the site actually lives, which may be another address after redirects.
+      const page = await getPage(candidate, resolveHost), html = page.html, at = page.url || candidate, origin = new URL(at).origin;
+      for (const url of [...iconLinks(html, at).slice(0, 3), origin + "/apple-touch-icon.png", origin + "/favicon.ico"]) {
         const img = await getImage(url, resolveHost);
         if (img) return img;
       }

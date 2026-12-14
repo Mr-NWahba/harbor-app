@@ -23,37 +23,57 @@ Built with Claude Code. Plain Node.js, no build step, one outside package.
 - Keys and secrets live in environment variables and never reach the browser.
 - Sites that refuse automated readers are not read, and nothing is done to get around that.
 
-## Run it
+## Set it up with Claude
+
+The easiest way to get your own copy running is to let Claude do it.
+
+1. Get this repository onto your computer: `git clone https://github.com/Mr-NWahba/harbor-app.git`
+2. Open the folder in Claude Code (the desktop app, or `claude` in a terminal).
+3. Say: **"Set up Harbor for me."**
+
+Claude reads the setup guide in this repository and walks you through it: it checks your computer, asks what kind of roles you want and where, writes your starting settings, and starts the app. It takes about fifteen minutes. You type any keys into a file yourself. Claude never asks you to paste one into the chat.
+
+Your copy is yours alone. It has its own data and its own keys, and shares nothing with anyone else who uses Harbor.
+
+## Bring your own accounts
+
+Every outside connection is optional and uses your own account.
+
+| What | What it turns on | What you need |
+|---|---|---|
+| **Claude** | Fit scores, resume tailoring, outreach drafts | An API key from your own Anthropic account. You choose which model does what. |
+| **A contact platform** | Finds a recruiter, a hiring leader and a founder for each role | Your own Apollo or ZoomInfo account. Or none: add contacts by hand. |
+| **Gmail** | Spots rejections, interview requests and confirmations | A personal Gmail account and your own Google Cloud OAuth client. |
+
+With no accounts at all, Harbor still scans job boards, matches roles to your search and tracks your pipeline.
+
+Another contact platform can be added by writing one small module. `CLAUDE.md` explains the shape, and Claude can build it from the platform's API documentation.
+
+## Run it by hand
 
 Needs Node.js 24 or newer.
 
 ```bash
 npm install
+cp .env.example .env
 npm start
 ```
 
-Then open http://localhost:4317. Run the checks with `npm test`.
+Then open http://localhost:4317. Run the checks with `npm test`, and `npm run doctor` to see what is set up.
+
+Settings live in `.env`, which is described line by line in `.env.example`. Your starting search (kinds of role, regions, companies to watch) lives in `config/starter.json`, with an example beside it. Both stay on your computer and are never committed.
 
 Data is kept in one SQLite file at `var/tracker.db`, which is never committed.
 
-### Optional settings
-
-| Variable | What it turns on |
-|---|---|
-| `ANTHROPIC_API_KEY` | Fit scores, resume tailoring, outreach drafts |
-| `TRACKER_MODEL` | Model for scoring (default `claude-opus-5-5`) |
-| `TRACKER_RESUME_MODEL` | Model for anything the app writes |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Gmail connection |
-| `ZOOMINFO_CLIENT_ID`, `ZOOMINFO_CLIENT_SECRET` | Contact lookup |
-
 ### Hosting
 
-`Dockerfile` and `fly.toml` are set up for Fly.io with a small persistent volume. Put your own app name in `fly.toml`, set a password with `npm run set-password`, and deploy. A hosted app refuses to start without a password, and a signed-out visitor sees only a plain sign-in page.
+`Dockerfile` and `fly.toml` are set up for Fly.io with a small persistent volume. Put your own app name in `fly.toml`, set a password with `npm run set-password`, and deploy. A hosted app refuses to start without a password, and a signed-out visitor sees only a plain sign-in page. `SETUP.md` has the steps.
 
 ## How it is put together
 
 - `server/` holds the API, the job board readers, the daily scan and the AI features. `server/store.js` is the only file that touches the database.
 - `public/` is the whole front end: plain HTML, CSS and JavaScript.
+- `server/contacts.js` chooses the contact platform. `server/zoominfo.js` and `server/apollo.js` are the two built in.
 - `tests/` holds the checks. They use stand-ins for every outside service, so they run offline.
 
 ## Credits
@@ -63,4 +83,4 @@ Data is kept in one SQLite file at `var/tracker.db`, which is never committed.
 
 ## Status
 
-A personal project, shared as it is. It was built for one person's use and makes no promise of support.
+A personal project, shared as it is, with no promise of support. It was first built for a sales leadership search, and some labels still assume that. `CLAUDE.md` lists where, so Claude can adapt them to your field.

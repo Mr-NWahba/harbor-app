@@ -96,15 +96,19 @@ function rvUndo() {
 // ---- Apply kit on a role page: resume, the application page, your standard answers, mark applied ----
 const AK = { edit: false };
 const ZI = { busy: "" };
-// Settings card for ZoomInfo.
+// Settings card for the contact platform: ZoomInfo, Apollo, or none.
+const ctPost = (body) => rvPost("/api/contacts/settings", body).then((o) => { if (o.status === 200) S.contacts = o; else toast("That was not saved. Try again."); render(); });
 function vZoomSettings() {
-  const z = S.zoominfo || {};
-  return `<div class="card"><div class="card-h"><h2>ZoomInfo</h2><span class="small muted">Finds the people to reach for each role</span></div><div class="card-b">
-    ${z.configured ? `<div><b>Connected</b> <span class="muted">· ${z.used ? z.used + " contact record" + (z.used === 1 ? "" : "s") + " fetched so far" : "no lookups yet"}${z.lastRun ? " · last used " + fmt(String(z.lastRun)) : ""}</span></div>
-      <button type="button" class="rz-toggle" data-ziauto aria-pressed="${z.auto !== false}"><span><b>Look up contacts when I add a role to my queue</b><span class="small muted">Finds a recruiter, a hiring leader and a founder or CEO where it can, up to ${z.perRole || 3} people a role.</span></span><i></i></button>`
-    : `<div class="muted">Not set up yet. It needs a one-time setup in your ZoomInfo account.</div>`}
-    ${z.error ? `<div class="rz-note warn">${esc(z.error)}</div>` : ""}
-    <div class="small muted">The app sends ZoomInfo only the company's name or website and job-title words. Searching is free. Fetching a person's email uses one ZoomInfo credit for each new person.</div>
+  const c = S.contacts || {}, opts = c.options || [], ready = opts.filter((o) => o.configured), pick = c.provider === "none" ? "none" : c.active || "";
+  const choice = ready.length > 1 || c.provider === "none" ? `<label class="f">Which one to use<select class="input" data-ctprovider>${ready.map((o) => `<option value="${esc(o.id)}"${pick === o.id ? " selected" : ""}>${esc(o.name)}</option>`).join("")}<option value="none"${pick === "none" ? " selected" : ""}>None. I will add contacts myself</option></select></label>` : "";
+  return `<div class="card"><div class="card-h"><h2>Contact platform</h2><span class="small muted">Finds the people to reach for each role</span></div><div class="card-b">
+    ${c.configured ? `<div><b>${esc(c.name)} is connected</b> <span class="muted">· ${c.used ? c.used + " contact record" + (c.used === 1 ? "" : "s") + " fetched so far" : "no lookups yet"}${c.lastRun ? " · last used " + fmt(String(c.lastRun)) : ""}</span></div>`
+    : `<div class="muted">${pick === "none" && ready.length ? "Switched off. Contacts are added by hand and through the LinkedIn search links on each role." : "None connected. The app works without one: contacts are added by hand and through the LinkedIn search links on each role."}</div>`}
+    ${choice}
+    ${c.configured ? `<button type="button" class="rz-toggle" data-ziauto aria-pressed="${c.auto !== false}"><span><b>Look up contacts when I add a role to my queue</b><span class="small muted">Finds a recruiter, a hiring leader and a founder or CEO where it can, up to ${c.perRole || 3} people a role.</span></span><i></i></button>
+      <label class="f">Titles that mark a hiring leader in your field<input class="input" data-ctleader value="${esc((c.leaderShown || c.leader || []).join(", "))}" placeholder="sales, revenue, chief revenue officer"><span class="small muted fhint">Separate with commas. These are the people a role like yours reports to.</span></label>` : ""}
+    ${c.error ? `<div class="rz-note warn">${esc(c.error)}</div>` : ""}
+    <div class="small muted">${opts.map((o) => `${esc(o.name)}: ${o.configured ? "keys set" : "no keys"}`).join(" · ")}. Keys are set outside the app and never shown here. Only the company's name or website and job-title words are sent. Searching is free. Fetching a person's email uses that platform's credits, one for each new person.</div>
   </div></div>`;
 }
 const AK_FIELDS = [["linkedin", "LinkedIn profile"], ["phone", "Phone"], ["email", "Email"], ["city", "City"], ["authorized", "Authorized to work in the US?"], ["sponsorship", "Need visa sponsorship?"], ["salary", "Salary expectations"], ["start", "Earliest start date"], ["heard", "How did you hear about us?"], ["website", "Website or portfolio"]];
@@ -136,20 +140,21 @@ function applyKit(r) {
 function contactFinder(r) {
   const li = (words) => "https://www.linkedin.com/search/results/people/?keywords=" + encodeURIComponent(r.company + " " + words);
   const link = (label, words) => `<a class="pilltag" href="${esc(li(words))}" target="_blank" rel="noopener">${label} ↗</a>`;
-  const z = S.zoominfo || {};
-  return `${z.configured ? `<div class="ak-find"><button class="btn" data-zifind="${esc(r.id)}"${ZI.busy === r.id ? " disabled" : ""}>${ZI.busy === r.id ? "Searching ZoomInfo…" : "Find contacts with ZoomInfo"}</button><span class="small muted">Adds up to ${z.perRole || 3} people. Each new email uses one ZoomInfo credit.</span></div>` : ""}<div class="ak-find"><span class="small muted">Find people on LinkedIn:</span>${link("Recruiters", "recruiter OR talent acquisition")}${link("Sales leaders", "CRO OR VP Sales OR Head of Sales")}${link("Founders and CEO", "founder OR CEO")}</div>`;
+  const z = S.contacts || {};
+  return `${z.configured ? `<div class="ak-find"><button class="btn" data-zifind="${esc(r.id)}"${ZI.busy === r.id ? " disabled" : ""}>${ZI.busy === r.id ? `Searching ${esc(z.name)}…` : `Find contacts with ${esc(z.name)}`}</button><span class="small muted">Adds up to ${z.perRole || 3} people. Each new email uses one ${esc(z.name)} credit.</span></div>` : ""}<div class="ak-find"><span class="small muted">Find people on LinkedIn:</span>${link("Recruiters", "recruiter OR talent acquisition")}${link("Sales leaders", "CRO OR VP Sales OR Head of Sales")}${link("Founders and CEO", "founder OR CEO")}</div>`;
 }
 
 document.addEventListener("click", (e) => {
   const t = (sel) => e.target.closest && e.target.closest(sel);
   let b;
-  if (t("[data-ziauto]")) { const z = Object.assign({}, S.zoominfo || {}); z.auto = z.auto === false; S.zoominfo = z; S.db.doc("settings/zoominfo").update({ auto: z.auto }).catch(() => toast("That was not saved. Try again.")); return render(); }
+  if (t("[data-ziauto]")) return void ctPost({ auto: (S.contacts || {}).auto === false });
   if ((b = t("[data-zifind]"))) {
     const id = b.dataset.zifind;
     ZI.busy = id; render();
     return void rvPost("/api/roles/contacts", { id }).catch(() => ({ status: 0 })).then((o) => {
       ZI.busy = "";
-      toast(o.status === 200 ? (o.added ? `Added ${o.added} contact${o.added === 1 ? "" : "s"} from ZoomInfo.` : o.found ? "ZoomInfo found people, but they were already on this role." : "ZoomInfo found no one for this company.") : o.message || (o.code === "busy" ? "A lookup for this role is already running." : "ZoomInfo is not set up yet."));
+      const pn = o.name || (S.contacts || {}).name || "The contact platform";
+      toast(o.status === 200 ? (o.added ? `Added ${o.added} contact${o.added === 1 ? "" : "s"} from ${pn}.` : o.found ? `${pn} found people, but they were already on this role.` : `${pn} found no one for this company.`) : o.message || (o.code === "busy" ? "A lookup for this role is already running." : "No contact platform is set up yet."));
       render();
     });
   }
@@ -180,4 +185,10 @@ document.addEventListener("keydown", (e) => {
   if ((a && (["INPUT", "TEXTAREA", "SELECT"].includes(a.tagName) || a.isContentEditable)) || document.querySelector("dialog[open]")) return;
   const k = e.key.toLowerCase(), act = k === "a" ? "accept" : k === "s" ? "skip" : k === "n" ? "no" : "";
   if (act) { e.preventDefault(); rvAct(act); }
+});
+
+document.addEventListener("change", (e) => {
+  const d = e.target.dataset || {};
+  if (d.ctprovider != null) return void ctPost({ provider: e.target.value });
+  if (d.ctleader != null) return void ctPost({ leader: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) });
 });

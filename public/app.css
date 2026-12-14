@@ -808,3 +808,26 @@ a.pilltag{text-decoration:none;color:var(--fg)}a.pilltag:hover{background:var(--
 .hx-note{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid color-mix(in srgb,var(--warn) 35%,var(--line));border-left:4px solid var(--warn);border-radius:10px;background:color-mix(in srgb,var(--warn) 6%,var(--panel));font-size:14px}
 .hx-note b{color:var(--warn)}.hx-note:not(.strong){border-left-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 .hx-flag{color:var(--warn);font-size:12.5px;font-weight:600}
+
+/* Inbox updates: choosing the role an email is about */
+.gmp-list{display:flex;flex-direction:column;gap:4px;max-height:min(46vh,420px);overflow:auto;margin:0 -6px;padding:0 6px}
+.gmp-list .eyebrow{margin:10px 0 2px}
+.gmp-row{display:flex;align-items:center;gap:11px;width:100%;text-align:left;padding:9px 11px;border:1px solid transparent;border-radius:10px;background:none;color:inherit;font:inherit;cursor:pointer}
+.gmp-row:hover,.gmp-row:focus-visible{background:var(--side);border-color:var(--line);outline:none}
+.gmp-row.new{border:1px dashed var(--line)}.gmp-row:disabled{opacity:.5;cursor:default}
+.gmp-main{display:flex;flex-direction:column;min-width:0;flex:1}.gmp-main span{color:var(--muted);font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gmp-plus{flex:0 0 28px;height:28px;border-radius:8px;background:var(--fg);color:var(--panel);display:grid;place-items:center;font-weight:600}
+.gmp-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.gmp-none,.gmp-more{padding:8px 4px}
+
+/* The interview form: role search, round buttons, folded sections */
+.iv-picked{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--side)}
+.iv-list{max-height:min(34vh,290px);margin-top:6px}
+.iv-newbox{display:flex;flex-direction:column;gap:12px;padding:14px;border:1px dashed var(--line);border-radius:12px}
+.iv-chips{display:flex;flex-wrap:wrap;gap:8px}.iv-chips+.input{margin-top:8px}
+.iv-fold{border-top:1px solid var(--line);padding-top:10px}.iv-fold>summary{cursor:pointer;font-weight:600;list-style-position:inside}
+.iv-fold>summary .muted{font-weight:400;font-size:13.5px;margin-left:6px}.iv-fold[open]{display:flex;flex-direction:column;gap:12px}.iv-fold[open]>summary{margin-bottom:2px}
+#dlg-iv div.f{display:flex;flex-direction:column;gap:6px;min-width:0}#dlg-iv div.f>span{font-size:13px;font-weight:500;color:var(--muted)}
+
+/* A short hint under a form field */
+.fhint{font-weight:400}

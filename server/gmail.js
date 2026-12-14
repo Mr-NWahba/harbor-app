@@ -68,7 +68,7 @@ const SCHEMA = {
 };
 
 const one = (s, max) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max);
-const localDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(d);
+const localDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: process.env.TRACKER_TZ || "America/Chicago" }).format(d);
 const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64 = (s) => Buffer.from(String(s || "").replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8");
 

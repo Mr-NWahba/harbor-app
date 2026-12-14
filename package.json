@@ -8,12 +8,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server/index.js",
+    "start": "node --env-file-if-exists=.env server/index.js",
     "import": "node scripts/import.js",
     "backup": "node scripts/backup.js",
-    "set-password": "node scripts/set-password.js",
+    "set-password": "node --env-file-if-exists=.env scripts/set-password.js",
     "discover": "node scripts/discover.js",
-    "test": "node --test --test-timeout=20000 tests/*.test.js"
+    "test": "node --test --test-timeout=20000 tests/*.test.js",
+    "doctor": "node --env-file-if-exists=.env scripts/doctor.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0"

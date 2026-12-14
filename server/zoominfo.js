@@ -21,7 +21,7 @@ const GROUPS = [
 
 // Round-size bands for the free search, in thousands of dollars (the unit its amount filters use).
 const FUND_BANDS = [[1, 4999, "under $5M"], [5000, 9999, "$5M to $10M"], [10000, 14999, "$10M to $15M"], [15000, 19999, "$15M to $20M"], [20000, 29999, "$20M to $30M"], [30000, 49999, "$30M to $50M"], [50000, 74999, "$50M to $75M"], [75000, 99999, "$75M to $100M"], [100000, 149999, "$100M to $150M"], [150000, 0, "over $150M"]];
-export function createZoomInfo({ store, logos, fetchFn = fetch, onDoc = () => {}, clientId = process.env.ZOOMINFO_CLIENT_ID || "", clientSecret = process.env.ZOOMINFO_CLIENT_SECRET || "", perRole = Number(process.env.ZOOMINFO_PER_ROLE) || 3 }) {
+export function createZoomInfo({ store, logos, fetchFn = fetch, onDoc = () => {}, leaderTitles = null, clientId = process.env.ZOOMINFO_CLIENT_ID || "", clientSecret = process.env.ZOOMINFO_CLIENT_SECRET || "", perRole = Number(process.env.ZOOMINFO_PER_ROLE) || 3 }) {
   let access = { token: "", until: 0 };
   const busy = new Set();
   const configured = () => !!(clientId && clientSecret);
@@ -94,7 +94,9 @@ export function createZoomInfo({ store, logos, fetchFn = fetch, onDoc = () => {}
       const known = (name, email) => have.some((c) => c && ((email && String(c.email || "").toLowerCase() === email.toLowerCase()) || String(c.name || "").toLowerCase() === name.toLowerCase()));
       // One person from each group first, then fill any room left from the same groups.
       const picks = [], seen = new Set(), pools = [];
-      for (const g of GROUPS) {
+      // The hiring-leader title words come from the user's settings when they have set them (contacts.js).
+      const lead = leaderTitles ? leaderTitles() : null, groups = lead && lead.length ? GROUPS.map((g) => (g.label === "Hiring leader" ? { ...g, jobTitle: lead.join(" OR ") } : g)) : GROUPS;
+      for (const g of groups) {
         let people = [];
         try { people = await search(role.company, site, g); } catch (e) { if (e.status === 401 || e.status === 403 || e.status === 429) throw e; }
         pools.push(people.filter((p) => !known([p.firstName, p.lastName].filter(Boolean).join(" "), "")).map((p) => ({ ...p, group: g.label })));
@@ -195,6 +197,8 @@ export function createZoomInfo({ store, logos, fetchFn = fetch, onDoc = () => {}
   }
 
   return {
+    id: "zoominfo",
+    name: "ZoomInfo",
     configured,
     find,
     funded,

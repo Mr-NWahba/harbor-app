@@ -1521,7 +1521,7 @@ test("resume: several resumes can be kept, and a tailored copy starts from the o
   // Other sections keep their place in the resume, their sub-points and their full length.
   const { tidyResume } = await import("../server/resume.js");
   const long = "Revenue results by role: " + "x".repeat(500);
-  assert.deepEqual(tidyResume({ extra: [{ heading: "Key wins", after: "summary", lines: [long, "> VP of Sales: 140% attainment"] }, { heading: "Awards", after: "nowhere", lines: ["Club"] }] }).extra, [{ heading: "Key wins", after: "summary", lines: [long, "> VP of Sales: 140% attainment"] }, { heading: "Awards", lines: ["Club"] }]);
+  assert.deepEqual(tidyResume({ extra: [{ heading: "Key wins", after: "summary", lines: [long, "> VP of Sales: 160% attainment"] }, { heading: "Awards", after: "nowhere", lines: ["Club"] }] }).extra, [{ heading: "Key wins", after: "summary", lines: [long, "> VP of Sales: 160% attainment"] }, { heading: "Awards", lines: ["Club"] }]);
   assert.equal(await resumes.upload("p2.pdf", Buffer.from("%PDF-1.4 partner"), { label: "Partnerships" }), "base-partnerships-2");
   await settle("base-partnerships-2");
   // An id that is not one of the user's resumes cannot be written to.
@@ -1553,4 +1553,105 @@ test("resume: several resumes can be kept, and a tailored copy starts from the o
   assert.ok((await readdir(dir)).includes("master.pdf")); // the main resume's file is never removed this way
   const back = await settle((await resumes.tailor({ jobId: "ashby:acme-ai:2", from: id })).id);
   assert.equal(back.from, "master");
+});
+
+test("logos: a site that redirects to its plain http address is followed over https, never over http", async (t) => {
+  const { createLogos } = await import("../server/logos.js");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "logo-redirect-"));
+  const store = openStore(":memory:");
+  const real = globalThis.fetch, asked = [];
+  t.after(async () => { globalThis.fetch = real; store.close(); await rm(dir, { recursive: true, force: true }); });
+  store.set("companies", "acme", { name: "Acme", website: "https://acme.example" });
+  store.set("roles", "acme-vp", { company: "Acme", role: "VP", status: "Interviewing", contacts: [] });
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.alloc(200, 1)]);
+  const reply = (status, body, headers = {}) => new Response(body, { status, headers });
+  globalThis.fetch = async (u) => {
+    const url = String(u); asked.push(url);
+    if (url === "https://acme.example/") return reply(302, null, { location: "http://www.acme.example/" });
+    if (url === "https://www.acme.example/") return reply(200, `<html><head><title>Acme</title><link rel="icon" href="/i.png"></head></html>`, { "content-type": "text/html" });
+    if (url === "https://www.acme.example/i.png") return reply(200, png, { "content-type": "image/png" });
+    return reply(404, "no");
+  };
+  const logos = createLogos({ store, jobs: createJobs(store), dir, resolveHost: async () => [{ address: "93.184.216.34" }] });
+  const got = await logos.get("acme");
+  assert.deepEqual([got && got.type, got && got.buf.length], ["image/png", png.length]);
+  assert.ok(asked.length > 0 && asked.every((u) => u.startsWith("https://")));
+});
+
+test("contact platform: Apollo finds people for a role, and the app picks between platforms or none", async (t) => {
+  const { createApollo } = await import("../server/apollo.js");
+  const { createContacts } = await import("../server/contacts.js");
+  const store = openStore(":memory:");
+  t.after(() => store.close());
+  store.set("roles", "acme-vp-sales", { company: "Acme", role: "VP Sales", status: "Approved", contacts: [{ name: "Dana Smith", title: "Recruiter" }], activity: [] });
+  store.set("companies", "acme", { name: "Acme", website: "https://www.acme.example" });
+  const calls = [];
+  const people = { recruiter: [{ id: "p1", first_name: "Dana", last_name_obfuscated: "Sm***h", title: "Recruiter", has_email: true, organization: { name: "Acme" } }, { id: "p2", first_name: "Lee", last_name_obfuscated: "Wo***g", title: "Talent Partner", has_email: true, organization: { name: "Acme" } }], sales: [{ id: "p3", first_name: "Ravi", last_name_obfuscated: "Pa***l", title: "Chief Revenue Officer", has_email: true, organization: { name: "Acme" } }], founder: [{ id: "p4", first_name: "Mia", last_name_obfuscated: "Ch***n", title: "CEO", has_email: false, organization: { name: "Acme" } }] };
+  const full = { p2: { first_name: "Lee", last_name: "Wong", title: "Talent Partner", email: "lee@acme.example", linkedin_url: "https://www.linkedin.com/in/lee" }, p3: { first_name: "Ravi", last_name: "Patel", title: "Chief Revenue Officer", email: "email_not_unlocked@domain.com", linkedin_url: "" }, p4: { first_name: "Mia", last_name: "Chen", title: "CEO", email: "", linkedin_url: "javascript:alert(1)" } };
+  const fetchFn = async (url, init) => {
+    const u = new URL(url); calls.push({ path: u.pathname, q: u.searchParams, key: init.headers["x-api-key"], method: init.method });
+    const ok = (o, status = 200) => ({ ok: status < 300, status, json: async () => o });
+    if (init.headers["x-api-key"] !== "good") return ok({ error_details: { code: "AUTH.AUTHENTICATION.INVALID" } }, 401);
+    if (u.pathname.endsWith("/mixed_people/api_search")) { const t0 = u.searchParams.getAll("person_titles[]")[0]; return ok({ people: t0 === "recruiter" ? people.recruiter : t0 === "founder" ? people.founder : people.sales }); }
+    if (u.pathname.endsWith("/people/match")) return ok({ person: full[u.searchParams.get("id")] || null });
+    return ok({}, 404);
+  };
+  const logos = { siteFor: async () => "https://www.acme.example" };
+  const apollo = createApollo({ store, logos, fetchFn, apiKey: "good", leaderTitles: () => ["marketing", "cmo"] });
+  const out = await apollo.find("acme-vp-sales");
+  assert.deepEqual(out, { added: 3, found: 3 });
+  const role = store.get("roles", "acme-vp-sales");
+  // The recruiter already on the role is not fetched again, a locked email is left empty, and an unsafe link is dropped.
+  assert.deepEqual(role.contacts.map((c) => [c.name, c.email, c.linkedin, c.kind]), [["Dana Smith", undefined, undefined, undefined], ["Lee Wong", "lee@acme.example", "https://www.linkedin.com/in/lee", "From Apollo, recruiter"], ["Ravi Patel", "", "", "From Apollo, hiring leader"], ["Mia Chen", "", "", "From Apollo, founder or ceo"]]);
+  const searches = calls.filter((c) => c.path.endsWith("api_search"));
+  assert.ok(searches.every((c) => c.method === "POST" && c.key === "good" && c.q.get("q_organization_domains_list[]") === "acme.example"));
+  assert.deepEqual(searches[1].q.getAll("person_titles[]"), ["marketing", "cmo"]); // the hiring-leader titles are the user's own
+  assert.deepEqual(calls.filter((c) => c.path.endsWith("people/match")).map((c) => [c.q.get("id"), c.q.get("reveal_personal_emails"), c.q.get("reveal_phone_number")]), [["p2", "false", "false"], ["p3", "false", "false"], ["p4", "false", "false"]]);
+  assert.equal(store.get("settings", "apollo").used, 3);
+  // A bad key is reported in plain words and nothing is added.
+  const bad = createApollo({ store, logos, fetchFn, apiKey: "wrong" });
+  assert.match((await bad.find("acme-vp-sales")).message, /did not accept the key/);
+  assert.equal((await createApollo({ store, logos, fetchFn, apiKey: "" }).find("acme-vp-sales")).code, "not_set_up");
+
+  // Choosing between platforms: the one named in Settings when its keys are set, else the first that is ready, else none.
+  const fake = (id, on) => ({ id, name: id.toUpperCase(), configured: () => on, find: async () => ({ added: 1, found: 1 }) });
+  const none = createContacts({ store, providers: [fake("zoominfo", false), fake("apollo", false)] });
+  assert.deepEqual([none.configured(), (await none.find("acme-vp-sales")).code, none.auto("acme-vp-sales")], [false, "not_set_up", false]);
+  const both = createContacts({ store, providers: [fake("zoominfo", true), fake("apollo", true)] });
+  assert.equal(both.status().active, "zoominfo");
+  assert.equal(both.set({ provider: "apollo" }).active, "apollo");
+  assert.equal((await both.find("acme-vp-sales")).name, "APOLLO");
+  assert.equal(both.set({ provider: "nonsense" }).active, "apollo"); // an unknown name changes nothing
+  assert.deepEqual([both.set({ provider: "none" }).configured, both.auto("acme-vp-sales")], [false, false]);
+  assert.equal(both.set({ provider: "zoominfo", auto: false }).active, "zoominfo");
+  assert.equal(both.auto("acme-vp-sales"), false); // switched off by the user
+  assert.deepEqual([both.status().leader, both.status().leaderShown], [undefined, ["sales", "revenue", "chief revenue officer"]]); // the built-in words are shown, not saved as if the user chose them
+  assert.deepEqual(both.set({ leader: ["Marketing", "CMO"] }).leaderShown, ["marketing", "cmo"]);
+  const one = createContacts({ store, providers: [fake("zoominfo", false), fake("apollo", true)] });
+  assert.equal(one.status().active, "apollo"); // the saved choice has no keys here, so the one that does is used
+});
+
+test("starter settings: a new copy begins with the person's own roles, and bad input falls back to the defaults", async (t) => {
+  const { tidyStarter, readStarter } = await import("../server/starter.js");
+  const { createScanner, DEFAULT_WATCH } = await import("../server/scanner.js");
+  const { DEFAULT_SEARCH } = await import("../server/match.js");
+  const mine = tidyStarter({ search: { types: [{ name: "Marketing leadership", include: ["Marketing", "marketing", "Growth"], also: ["VP"], exclude: [] }, { name: "No words", include: [] }, { name: "", include: ["x"] }], exclude: ["Intern"], regions: { europe: true, remote: false } }, watch: [{ name: "Acme", url: "https://acme.example/careers" }, { name: "Bad", url: "javascript:alert(1)" }], leaderTitles: ["Marketing", "CMO"] });
+  assert.deepEqual(mine.search, { types: [{ name: "Marketing leadership", on: true, include: ["marketing", "growth"], also: ["vp"], exclude: [] }], exclude: ["intern"], regions: { us: true, europe: true, remote: false, other: false } });
+  assert.deepEqual([mine.watch.companies, mine.leader], [[{ name: "Acme", url: "https://acme.example/careers", checked: "" }], ["marketing", "cmo"]]);
+  assert.deepEqual([tidyStarter(null), tidyStarter({ search: { types: "nope" } }), readStarter("/no/such/file.json")], [{}, {}, {}]);
+  // The example file that ships with the app is a valid starter.
+  assert.equal(readStarter(decodeURIComponent(new URL("../config/starter.example.json", import.meta.url).pathname)).search.types[0].name, "Marketing leadership");
+  const offline = { get: async () => { throw new Error("offline"); }, getText: async () => { throw new Error("offline"); }, seedFile: null };
+  const a = openStore(":memory:"), b = openStore(":memory:");
+  t.after(() => { a.close(); b.close(); });
+  createScanner({ store: a, jobs: createJobs(a), ...offline, starter: mine });
+  assert.deepEqual([a.get("settings", "search").types.map((x) => x.name), a.get("settings", "watch").companies.length, a.get("settings", "contacts").leader], [["Marketing leadership"], 1, ["marketing", "cmo"]]);
+  // Settings that already exist are never replaced by the starter.
+  a.set("settings", "search", { ...a.get("settings", "search"), exclude: ["mine"] });
+  createScanner({ store: a, jobs: createJobs(a), ...offline, starter: tidyStarter({ search: { types: [{ name: "Other", include: ["other"] }] } }) });
+  assert.deepEqual(a.get("settings", "search").exclude, ["mine"]);
+  createScanner({ store: b, jobs: createJobs(b), ...offline, starter: {} });
+  assert.deepEqual([b.get("settings", "search"), b.get("settings", "watch")], [DEFAULT_SEARCH, DEFAULT_WATCH]);
 });

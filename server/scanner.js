@@ -6,6 +6,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readBoard, findBoard, prettyName, fetchJson, fetchText } from "./boards.js";
 import { DEFAULT_SEARCH } from "./match.js";
+import { readStarter } from "./starter.js";
 
 // Large companies whose career sites cannot be read automatically. The app keeps
 // a link to each one's careers page for the user to check by hand. Editable on the Jobs screen.
@@ -29,10 +30,15 @@ const DAY = 24 * 60 * 60 * 1000;
 const RETRY_MISSING_AFTER = 7 * DAY;
 const SEED = fileURLToPath(new URL("./boards-seed.json", import.meta.url));
 
-export function createScanner({ store, jobs, onDoc = () => {}, get = fetchJson, getText = fetchText, workers = 4, seedFile = process.env.TRACKER_SEED_FILE === "none" ? null : SEED, afterScan = () => {} }) {
+export function createScanner({ store, jobs, onDoc = () => {}, get = fetchJson, getText = fetchText, workers = 4, seedFile = process.env.TRACKER_SEED_FILE === "none" ? null : SEED, afterScan = () => {}, starter = null }) {
   let running = false;
-  if (!store.get("settings", "search")) store.set("settings", "search", DEFAULT_SEARCH);
-  if (!store.get("settings", "watch")) store.set("settings", "watch", DEFAULT_WATCH);
+  // A new copy begins with the person's own starter settings when they have written them, else the built-in ones.
+  if (!store.get("settings", "search") || !store.get("settings", "watch")) {
+    const mine = starter || readStarter();
+    if (!store.get("settings", "search")) store.set("settings", "search", mine.search || DEFAULT_SEARCH);
+    if (!store.get("settings", "watch")) store.set("settings", "watch", mine.watch || DEFAULT_WATCH);
+    if (mine.leader && !((store.get("settings", "contacts") || {}).leader || []).length) store.set("settings", "contacts", { ...(store.get("settings", "contacts") || {}), leader: mine.leader });
+  }
 
   const status = (patch) => {
     const doc = store.set("settings", "scan", { ...(store.get("settings", "scan") || {}), ...patch });

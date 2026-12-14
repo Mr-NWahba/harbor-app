@@ -53,12 +53,7 @@ function inboxCard() {
     const parts = [i.created ? "Added to the tracker in " + esc(i.createdIn || ((i.filled || []).join(" ").match(/New role added in (\w[\w ]*)/) || [])[1] || "Applied") : i.change && i.change.status ? `Moved from ${esc(i.before && i.before.status === "Approved" ? "In queue" : (i.before && i.before.status) || "")} to ${esc(i.change.status)}` : ""].concat((i.filled || []).filter((x) => !x.startsWith("New role added")).map(esc)).filter(Boolean);
     return parts.length ? parts.join(" · ") : i.change && i.change.appliedOn ? "Applied date set" : "Noted on the role";
   };
-  // For emails with no clear match: choose the role they are about. Roles at the same company come first.
-  const pick = (i) => {
-    const co = String(i.company || "").toLowerCase(), same = (r) => co && (r.company.toLowerCase().includes(co) || co.includes(r.company.toLowerCase()));
-    const rs = S.roles.slice().sort((a, b) => same(b) - same(a) || a.company.localeCompare(b.company) || a.role.localeCompare(b.role));
-    return `<select class="input gm-pick" data-gmpick="${esc(i.id)}" aria-label="Which role is this about"><option value="">Which role?</option>${rs.map((r) => `<option value="${esc(r.id)}"${GM.pick[i.id] === r.id ? " selected" : ""}>${esc(r.company)} · ${esc(r.role)}</option>`).join("")}</select>`;
-  };
+  // For emails with no clear match: a button opens a searchable list of roles (gmPickOpen).
   const tag = (i) => `<span class="tag" style="--c:var(${GM_COLOR[i.type] || "--s-review"})">${GM_LABEL[i.type] || "Email"}</span>`;
   const line = (i, isPending) => `<div class="gm-mail">${tag(i)}<span>${esc(i.summary || i.subject || "")}</span><span class="small muted">${isPending ? "" : what(i) + " · "}${fmt(i.emailDate)} · <a href="${esc(safeUrl(i.link) || "#")}" target="_blank" rel="noopener">Open email ↗</a></span></div>`;
   const row = (g, isPending) => {
@@ -67,7 +62,7 @@ function inboxCard() {
     return `<div class="gm-row"><div class="gm-main"><div>${types.map((t) => tag({ type: t })).join(" ")} ${i.roleId ? `<a href="#role-${esc(i.roleId)}"><b>${esc(i.company || "")}</b> · ${esc(titled.title || "")}</a>` : `<b>${esc(i.company || "Unknown company")}</b>${titled.title ? " · " + esc(titled.title) : ""}`}${many ? ` <span class="gm-count">${g.length} emails</span>` : ""}</div>
       ${many ? `<details class="gm-more"><summary>${esc(i.summary || i.subject || "")} <span class="muted">· show all ${g.length}</span></summary>${g.map((x) => line(x, isPending)).join("")}</details>` : `<div class="small">${esc(i.summary || i.subject || "")}</div>`}
       <div class="small muted">${isPending ? esc(i.note || (i.roleId ? "Not sure enough to change it without you." : "No tracked role clearly matches.")) : many ? [...new Set(g.map(what))].slice(0, 3).join(" · ") : what(i)}${many ? "" : ` · ${fmt(i.emailDate)} · <a href="${esc(safeUrl(i.link) || "#")}" target="_blank" rel="noopener">Open email ↗</a>`}</div></div>
-    <div class="gm-acts">${isPending ? `${i.roleId ? "" : pick(i)}<button class="btn" data-gmact="apply" data-id="${esc(i.id)}" data-ids="${esc(ids)}">${i.roleId ? (many ? "Accept all " + g.length : "Accept") : "Apply to role"}</button>${!i.roleId && i.company ? `<button class="btn" data-gmact="new" data-id="${esc(i.id)}" data-ids="${esc(ids)}" title="Start tracking this as a new role">+ Track as new role</button>` : ""}<button class="link-btn" data-gmact="dismiss" data-id="${esc(i.id)}" data-ids="${esc(ids)}">Dismiss${many ? " all" : ""}</button>` : `<button class="btn" data-gmact="done" data-id="${esc(i.id)}" data-ids="${esc(ids)}">Looks right</button><button class="link-btn" data-gmact="undo" data-id="${esc(i.id)}" data-ids="${esc(ids)}">Undo${many ? " all" : ""}</button>`}</div></div>`;
+    <div class="gm-acts">${isPending ? `${i.roleId ? `<button class="btn" data-gmact="apply" data-id="${esc(i.id)}" data-ids="${esc(ids)}">${many ? "Accept all " + g.length : "Accept"}</button>` : `<button class="btn primary" data-gmchoose="${esc(i.id)}" data-ids="${esc(ids)}">Choose the role</button>`}${!i.roleId && i.company ? `<button class="btn" data-gmact="new" data-id="${esc(i.id)}" data-ids="${esc(ids)}" title="Start tracking this as a new role">+ Track as new role</button>` : ""}<button class="link-btn" data-gmact="dismiss" data-id="${esc(i.id)}" data-ids="${esc(ids)}">Dismiss${many ? " all" : ""}</button>` : `<button class="btn" data-gmact="done" data-id="${esc(i.id)}" data-ids="${esc(ids)}">Looks right</button><button class="link-btn" data-gmact="undo" data-id="${esc(i.id)}" data-ids="${esc(ids)}">Undo${many ? " all" : ""}</button>`}</div></div>`;
   };
   const waiting = pending.reduce((n, g) => n + g.length, 0);
   return `<div class="card"><div class="card-h"><h2>Inbox updates</h2><span class="small muted" style="margin-right:auto;margin-left:10px">From Gmail${pending.length ? ` · ${pending.length} waiting for you${waiting > pending.length ? " (" + waiting + " emails)" : ""}` : ""}</span>${recent.length ? `<button class="link-btn" data-gm="seenall">All look right, clear them</button>` : ""}</div>
@@ -89,24 +84,16 @@ document.addEventListener("click", (e) => {
       return void gmPost("disconnect").then(() => { toast("Gmail disconnected"); render(); });
     }
   }
+  if ((b = t("[data-gmchoose]"))) return gmPickOpen(b.dataset.gmchoose, b.dataset.ids || b.dataset.gmchoose);
+  if ((b = t("[data-gmto]"))) {
+    const d = GM.dlg;
+    if (!d) return;
+    document.querySelectorAll("#dlg-gmpick button").forEach((x) => (x.disabled = true));
+    return void gmRun(b.dataset.gmto === "+new" ? "new" : "apply", d.ids, b.dataset.gmto === "+new" ? "" : b.dataset.gmto).then(() => { GM.dlg = null; closeDlg(gmPickDialog()); });
+  }
   if ((b = t("[data-gmact]"))) {
-    const act = b.dataset.gmact, sel = document.querySelector(`[data-gmpick="${b.dataset.id}"]`), roleId = sel ? sel.value || GM.pick[b.dataset.id] || "" : "";
-    if (act === "apply" && sel && !roleId) return toast("Choose which role this is about, or use Track as new role.");
-    // A group is handled oldest email first, so stages move in the order things happened. Undo goes newest first.
-    const items = (b.dataset.ids || b.dataset.id).split(",").map((id) => ({ id, ...((S.inbox || {})[id] || {}) })).sort((x, y) => String(x.emailDate || "").localeCompare(String(y.emailDate || "")));
-    if (act === "undo") items.reverse();
     b.closest(".gm-acts").querySelectorAll("button").forEach((x) => (x.disabled = true));
-    return void (async () => {
-      let rid = roleId, ok = 0, last = {};
-      for (const [n, it] of items.entries()) {
-        const o = await gmPost("act", { id: it.id, action: act === "new" && n > 0 ? "apply" : act, roleId: rid }).catch(() => ({ status: 0 }));
-        if (o.status === 200) { ok++; last = o; if (act === "new" && o.roleId) rid = o.roleId; }
-      }
-      const many = items.length > 1 ? " (" + ok + " emails)" : "";
-      delete GM.pick[b.dataset.id];
-      toast(!ok ? "That did not work. Try again." : act === "undo" ? "Undone" + many : act === "done" ? "Cleared. The change is kept." : act === "new" ? "Now tracking " + (last.company || "the role") + many + "." : act === "apply" ? (last.state === "applied" ? "Tracker updated" + many : "No matching role to update") : "Dismissed" + many);
-      render();
-    })();
+    return void gmRun(b.dataset.gmact, b.dataset.ids || b.dataset.id, "");
   }
   if ((b = t("[data-gmdraft]"))) {
     const id = b.dataset.gmdraft, g = (x) => (document.getElementById(x) || {}).value || "";
@@ -118,7 +105,68 @@ document.addEventListener("click", (e) => {
       .catch(() => { b.disabled = false; toast("Gmail did not save the draft. Try again."); });
   }
 });
-document.addEventListener("change", (e) => {
-  const id = e.target.dataset && e.target.dataset.gmpick;
-  if (id) GM.pick[id] = e.target.value;
+// Search as you type, and the switch that brings back roles that have ended.
+document.addEventListener("input", (e) => { if (e.target.id === "gmp-q" && GM.dlg) { GM.dlg.q = e.target.value; gmPickList(); } });
+document.addEventListener("change", (e) => { if (e.target.id === "gmp-ended" && GM.dlg) { GM.dlg.ended = e.target.checked; gmPickList(); } });
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.target.id !== "gmp-q") return;
+  e.preventDefault();
+  const first = document.querySelector("#gmp-list [data-gmto]");
+  if (first) first.click();
 });
+
+// Carry out one action on an email, or on every email in a group, and say what happened.
+// A group is handled oldest email first, so stages move in the order things happened. Undo goes newest first.
+async function gmRun(act, ids, roleId) {
+  const items = String(ids).split(",").map((id) => ({ id, ...((S.inbox || {})[id] || {}) })).sort((x, y) => String(x.emailDate || "").localeCompare(String(y.emailDate || "")));
+  if (act === "undo") items.reverse();
+  let rid = roleId, ok = 0, last = {};
+  for (const [n, it] of items.entries()) {
+    const o = await gmPost("act", { id: it.id, action: act === "new" && n > 0 ? "apply" : act, roleId: rid }).catch(() => ({ status: 0 }));
+    if (o.status === 200) { ok++; last = o; if (act === "new" && o.roleId) rid = o.roleId; }
+  }
+  const many = items.length > 1 ? " (" + ok + " emails)" : "";
+  toast(!ok ? "That did not work. Try again." : act === "undo" ? "Undone" + many : act === "done" ? "Cleared. The change is kept." : act === "new" ? "Now tracking " + (last.company || "the role") + many + "." : act === "apply" ? (last.state === "applied" ? "Tracker updated" + many : "No matching role to update") : "Dismissed" + many);
+  render();
+}
+
+// ---- Choosing the role an email is about: a searchable list in place of one long menu ----
+// Roles at the email's company come first. Roles that have ended (Rejected, Withdrew) are left out unless asked for.
+// The first choice is always to start tracking it as a new role.
+function gmPickDialog() {
+  let d = document.getElementById("dlg-gmpick");
+  if (!d) { d = document.createElement("dialog"); d.id = "dlg-gmpick"; d.className = "wide"; document.body.appendChild(d); }
+  return d;
+}
+function gmPickOpen(id, ids) {
+  const i = (S.inbox || {})[id];
+  if (!i) return;
+  GM.dlg = { id, ids, q: "", ended: false };
+  const titled = String(ids).split(",").map((x) => (S.inbox || {})[x] || {}).find((x) => x.title) || i;
+  gmPickDialog().innerHTML = `<form onsubmit="return false"><h1>Which role is this about?</h1>
+    <div class="muted"><b>${esc(i.company || "Unknown company")}</b>${titled.title ? " · " + esc(titled.title) : ""}</div>
+    <div class="small muted">${esc(i.summary || i.subject || "")}</div>
+    <input class="input" id="gmp-q" type="search" placeholder="Search your roles by company or title" autocomplete="off">
+    <div id="gmp-list" class="gmp-list"></div>
+    <div class="gmp-foot"><label class="fcheck small"><input type="checkbox" id="gmp-ended"> <span>Also show rejected and withdrawn roles</span></label><button type="button" class="btn" data-close>Cancel</button></div></form>`;
+  gmPickList();
+  openDlg(gmPickDialog());
+  const q = document.getElementById("gmp-q");
+  if (q) q.focus();
+}
+function gmPickList() {
+  const d = GM.dlg, box = document.getElementById("gmp-list");
+  if (!d || !box) return;
+  const i = (S.inbox || {})[d.id] || {}, titled = String(d.ids).split(",").map((x) => (S.inbox || {})[x] || {}).find((x) => x.title) || i;
+  const co = String(i.company || "").toLowerCase().trim(), same = (r) => !!co && (String(r.company || "").toLowerCase().includes(co) || co.includes(String(r.company || "").toLowerCase()));
+  const words = String(d.q || "").toLowerCase().split(/\s+/).filter(Boolean), hit = (r) => { const t = (r.company + " " + r.role + " " + (r.location || "")).toLowerCase(); return words.every((w) => t.includes(w)); };
+  const live = (r) => d.ended || (r.status !== "Rejected" && r.status !== "Withdrew");
+  const rs = S.roles.filter((r) => live(r) && hit(r)).sort((a, b) => same(b) - same(a) || String(a.company).localeCompare(String(b.company)) || String(a.role).localeCompare(String(b.role)));
+  const mine = rs.filter(same), rest = rs.filter((r) => !same(r)), hidden = S.roles.filter((r) => !live(r) && hit(r)).length;
+  const row = (r) => `<button type="button" class="gmp-row" data-gmto="${esc(r.id)}">${ava(r.company, slug(r.company))}<span class="gmp-main"><b>${esc(r.company)}</b><span>${esc(r.role)}</span></span><span class="tag" style="${cvar(r.status)}">${esc(r.status === "Approved" ? "In queue" : r.status)}</span></button>`;
+  const fresh = i.company && !words.length ? `<button type="button" class="gmp-row new" data-gmto="+new"><span class="gmp-plus">+</span><span class="gmp-main"><b>Track as a new role</b><span>${esc(i.company)}${titled.title ? " · " + esc(titled.title) : ""}</span></span></button>` : "";
+  box.innerHTML = fresh
+    + (mine.length ? `<div class="eyebrow">At ${esc(i.company)}</div>${mine.map(row).join("")}` : "")
+    + (rest.length ? `<div class="eyebrow">${mine.length ? "Your other roles" : "Your roles"} · ${rest.length}</div>${rest.slice(0, 60).map(row).join("")}${rest.length > 60 ? `<div class="small muted gmp-more">${rest.length - 60} more. Type to narrow the list.</div>` : ""}` : "")
+    + (!rs.length ? `<div class="muted gmp-none">No role matches${words.length ? ` "${esc(d.q)}"` : ""}.${hidden ? ` ${hidden} rejected or withdrawn role${hidden === 1 ? "" : "s"} would match. Tick the box below to see ${hidden === 1 ? "it" : "them"}.` : ""}</div>${i.company && words.length ? `<button type="button" class="gmp-row new" data-gmto="+new"><span class="gmp-plus">+</span><span class="gmp-main"><b>Track as a new role</b><span>${esc(i.company)}${titled.title ? " · " + esc(titled.title) : ""}</span></span></button>` : ""}` : "");
+}

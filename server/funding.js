@@ -57,7 +57,7 @@ const SCHEMA = {
 
 const one = (s, max) => String(s == null ? "" : s).replace(/\s+/g, " ").trim().slice(0, max);
 const plain = (s, max) => one(s, max).replace(/\s*[—;]\s*/g, ", ");
-const localDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(d);
+const localDate = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: process.env.TRACKER_TZ || "America/Chicago" }).format(d);
 const untag = (s) => String(s || "").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#8217;|&#39;|&rsquo;|&apos;/g, "'").replace(/&quot;|&#8220;|&#8221;/g, '"').replace(/&#8211;|&#8212;|&ndash;|&mdash;/g, "-").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#\d+;/g, " ");
 
 // Read the items out of an RSS or Atom feed.

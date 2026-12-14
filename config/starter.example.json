@@ -1,0 +1,20 @@
+{
+  "search": {
+    "types": [
+      {
+        "name": "Marketing leadership",
+        "on": true,
+        "about": "Heads of marketing, VPs and directors.",
+        "include": ["marketing", "growth", "demand generation", "brand"],
+        "also": ["head of", "vp", "vice president", "director", "chief", "cmo"],
+        "exclude": ["engineer", "intern", "coordinator", "assistant", "sales"]
+      }
+    ],
+    "exclude": ["intern", "internship", "junior", "assistant"],
+    "regions": { "us": true, "europe": false, "remote": true, "other": false }
+  },
+  "watch": [
+    { "name": "Salesforce", "url": "https://www.salesforce.com/company/careers/" }
+  ],
+  "leaderTitles": ["marketing", "chief marketing officer", "cmo"]
+}

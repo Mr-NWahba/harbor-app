@@ -20,6 +20,8 @@ import { createOutreach } from "./outreach.js";
 import { createGmail } from "./gmail.js";
 import { createFit } from "./fit.js";
 import { createZoomInfo } from "./zoominfo.js";
+import { createApollo } from "./apollo.js";
+import { createContacts, leaderWords } from "./contacts.js";
 import { createSearchHelp } from "./search.js";
 import { createFunding } from "./funding.js";
 import { createLinkReader } from "./link.js";
@@ -67,7 +69,7 @@ const PRIVACY = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name
 </body></html>`;
 const OPEN_FILES = new Set(["/login.css", "/login.js"]);
 
-export function createApp({ store, allowedHosts, secure = false, locked = false, scan = {}, ai = {}, mail = {}, zoom = {}, money = {}, noFetch = false }) {
+export function createApp({ store, allowedHosts, secure = false, locked = false, scan = {}, ai = {}, mail = {}, zoom = {}, people = {}, money = {}, noFetch = false }) {
   const clients = new Set();
   const jobs = createJobs(store);
   const recs = createRecommender({ store, jobs, get: scan.get, onDoc: (c, id, d) => broadcast(c, id, d), ...ai });
@@ -76,7 +78,11 @@ export function createApp({ store, allowedHosts, secure = false, locked = false,
   const resumes = createResumes({ store, jobs, get: scan.get, page: noFetch ? null : logos.page, onDoc: (c, id, d) => broadcast(c, id, d), dir: process.env.TRACKER_RESUME_DIR || resolve(dirname(store.path === ":memory:" ? DB_PATH : store.path), "resume"), ...ai });
   const gmail = createGmail({ store, onDoc: (c, id, d) => broadcast(c, id, d), ...ai, ...mail });
   const fit = createFit({ store, jobs, logos: noFetch ? null : logos, recs, onDoc: (c, id, d) => broadcast(c, id, d), ...ai });
-  const zoominfo = createZoomInfo({ store, logos: noFetch ? null : logos, onDoc: (c, id, d) => broadcast(c, id, d), ...zoom });
+  // The contact platform is a choice: ZoomInfo, Apollo, or none. Both use the title words the user set for "hiring leader".
+  const lead = () => leaderWords(store), custom = () => ((store.get("settings", "contacts") || {}).leader || []).length ? lead() : null;
+  const zoominfo = createZoomInfo({ store, logos: noFetch ? null : logos, onDoc: (c, id, d) => broadcast(c, id, d), leaderTitles: custom, ...zoom });
+  const apollo = createApollo({ store, logos: noFetch ? null : logos, onDoc: (c, id, d) => broadcast(c, id, d), leaderTitles: lead, ...people });
+  const contacts = createContacts({ store, providers: [zoominfo, apollo], onDoc: (c, id, d) => broadcast(c, id, d) });
   const searchHelp = createSearchHelp({ ...ai });
   const links = createLinkReader({ jobs, logos: noFetch ? null : logos, get: scan.get, ...ai });
   const funding = createFunding({ store, jobs, zoominfo, logos: noFetch ? null : logos, get: scan.get, getText: scan.getText, onDoc: (c, id, d) => broadcast(c, id, d), ...ai, ...money });
@@ -251,9 +257,9 @@ export function createApp({ store, allowedHosts, secure = false, locked = false,
       if (out.created) broadcast("roles", out.roleId, out.role);
       // Queuing a role starts its tailored resume, unless the user has switched that off.
       const tailoring = out.created ? resumes.autoTailor(out.roleId) : false;
-      // It also starts a ZoomInfo lookup for the people to reach, when ZoomInfo is set up.
-      const contacts = out.created ? zoominfo.auto(out.roleId) : false;
-      return send(res, 200, { roleId: out.roleId, created: out.created, tailoring, contacts });
+      // It also starts a lookup for the people to reach, when a contact platform is set up.
+      const looking = out.created ? contacts.auto(out.roleId) : false;
+      return send(res, 200, { roleId: out.roleId, created: out.created, tailoring, contacts: looking });
     }
     // A role the user added themselves (by hand or from a pasted link) straight into the queue gets the same start
     // as one queued from the Jobs screen: its tailored resume, and the people to reach.
@@ -261,14 +267,20 @@ export function createApp({ store, allowedHosts, secure = false, locked = false,
       const body = await readJson(req), id = String((body && body.id) || ""), role = store.get("roles", id);
       if (!role) return send(res, 404, { code: "not_found" });
       if (role.status !== "Approved") return send(res, 200, { tailoring: false, contacts: false });
-      return send(res, 200, { tailoring: resumes.autoTailor(id), contacts: zoominfo.auto(id) });
+      return send(res, 200, { tailoring: resumes.autoTailor(id), contacts: contacts.auto(id) });
     }
-    // Look up the people to reach for one role in ZoomInfo, when the user clicks.
+    // Choose the contact platform, or change its switches.
+    if (parts[0] === "contacts" && parts[1] === "settings" && parts.length === 2 && req.method === "POST") {
+      const body = await readJson(req);
+      if (!isPlainObject(body)) return send(res, 400, { code: "object_required" });
+      return send(res, 200, contacts.set(body));
+    }
+    // Look up the people to reach for one role on the contact platform, when the user clicks.
     if (parts[0] === "roles" && parts[1] === "contacts" && parts.length === 2 && req.method === "POST") {
       const body = await readJson(req);
       const id = String((body && body.id) || "");
       if (!validId(id)) return send(res, 400, { code: "bad_path" });
-      const out = await zoominfo.find(id);
+      const out = await contacts.find(id);
       return out.code ? send(res, out.code === "not_found" ? 404 : out.code === "failed" ? 502 : 409, out) : send(res, 200, out);
     }
     // Recently funded companies.

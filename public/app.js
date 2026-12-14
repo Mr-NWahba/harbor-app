@@ -69,13 +69,73 @@ function contactRow(c,i,rid){
   const li=safeUrl(c.linkedin);
   return `<div class="contact"><div><div><b>${esc(c.name)}</b></div><div class="small muted">${esc(c.title||"")}${c.kind?" · "+esc(c.kind):""}</div>${c.email?`<div><span class="mono">${esc(c.email)}</span> <button class="link-btn" data-copy="${esc(c.email)}">Copy</button></div>`:""}${li?`<div class="small"><a href="${esc(li)}" target="_blank" rel="noopener">LinkedIn</a></div>`:""}</div>${rid?`<button class="link-btn" data-rmc="${i}" data-role="${esc(rid)}" aria-label="Remove ${esc(c.name)}">Remove</button>`:""}</div>`;
 }
+// Details on the role page: edited as a form and saved together with the Save button.
+// What is typed is kept in RD until saved or discarded, so a redraw does not lose it.
+const RD={};
+const RD_SOURCES=["LinkedIn inbound","Recruiter outreach","Applied directly","Referral","Other"];
+function rdNow(r){return{role:r.role||"",company:r.company||"",recruiter:r.recruiter||"",direction:roleDirection(r)||"",source:["scan","manual"].includes(r.source)?"":r.source||"",location:r.location||"",comp:r.comp||"",postingUrl:r.postingUrl||"",website:(S.cos[slug(r.company)]||{}).website||""}}
+function rdChanged(r){const now=rdNow(r),d=RD[r.id]||{};return Object.keys(d).filter(k=>String(d[k]).trim()!==String(now[k]).trim())}
+function roleDetails(r){
+  const v=Object.assign(rdNow(r),RD[r.id]||{}),dirty=rdChanged(r).length>0;
+  const f=(k,label,extra)=>`<label class="f">${label}<input class="input" data-rd="${k}" value="${esc(v[k])}" ${extra||""}></label>`;
+  const sel=(k,label,opts)=>`<label class="f">${label}<select class="input" data-rd="${k}">${opts.map(([val,l])=>`<option value="${esc(val)}"${v[k]===val?" selected":""}>${esc(l)}</option>`).join("")}</select></label>`;
+  const src=[["","Not set"]].concat(RD_SOURCES.concat(v.source&&!RD_SOURCES.includes(v.source)?[v.source]:[]).map(x=>[x,x]));
+  return `<div class="rd" data-rdrole="${esc(r.id)}">
+    ${f("role","Job title",'maxlength="160"')}
+    ${f("company","Hiring company",'maxlength="120"')}
+    <label class="f">Recruiting firm<input class="input" data-rd="recruiter" value="${esc(v.recruiter)}" maxlength="120" placeholder="Only if a recruiter is running the search"><span class="small muted">Leave empty when the company is hiring directly.</span></label>
+    ${f("website","Hiring company website",'placeholder="company.com" autocomplete="off"')}
+    ${sel("direction","How it started",[["","Not set"],["Inbound","Inbound: they came to me"],["Outbound","Outbound: I applied or reached out"]])}
+    ${sel("source","Source",src)}
+    ${f("location","Location")}
+    ${f("comp","Compensation")}
+    ${f("postingUrl","Posting link",'placeholder="https://"')}
+    <div class="rd-foot"><button type="button" class="btn primary" data-rdsave="${esc(r.id)}"${dirty?"":" disabled"}>Save details</button>${dirty?`<button type="button" class="link-btn" data-rddrop="${esc(r.id)}">Discard changes</button><span class="small rd-note">Not saved yet</span>`:""}</div>
+  </div>`;
+}
+function rdFoot(id){
+  // Refresh only the buttons while typing, so the cursor stays where it is.
+  const r=role(id),box=view.querySelector(".rd-foot");if(!r||!box)return;
+  const dirty=rdChanged(r).length>0;
+  box.innerHTML=`<button type="button" class="btn primary" data-rdsave="${esc(id)}"${dirty?"":" disabled"}>Save details</button>${dirty?`<button type="button" class="link-btn" data-rddrop="${esc(id)}">Discard changes</button><span class="small rd-note">Not saved yet</span>`:""}`;
+}
+function rdSave(id){
+  const r=role(id);if(!r)return;
+  const keys=rdChanged(r),d=RD[id]||{},val=k=>String(d[k]).replace(/\s+/g," ").trim();
+  if(!keys.length)return;
+  if(keys.includes("role")&&!val("role")){toast("A role needs a job title");return}
+  if(keys.includes("company")&&!val("company")){toast("A role needs a hiring company");return}
+  if(keys.includes("postingUrl")&&val("postingUrl")&&!safeUrl(val("postingUrl"))){toast("The posting link must start with https://");return}
+  let site="";
+  if(keys.includes("website")&&val("website")){site=siteUrl(val("website"));if(!site){toast("That website does not look right. Try company.com");return}}
+  const patch={};
+  keys.filter(k=>k!=="website").forEach(k=>{patch[k]=k==="direction"?(val(k)||"Not set"):val(k)});
+  const company=patch.company||r.company,sl=slug(company);
+  const jobs=[];
+  if(Object.keys(patch).length)jobs.push(put("roles/"+id,patch));
+  if(keys.includes("website")&&sl)jobs.push(put("companies/"+sl,{name:company,website:site},!S.cos[sl]));
+  delete RD[id];
+  Promise.all(jobs).then(ok=>{
+    if(ok.includes(false))return;
+    toast("Details saved");
+    if((patch.company||keys.includes("website"))&&typeof roleSnapLoad==="function")roleSnapLoad(id);
+    render();
+  });
+}
+view.addEventListener("input",e=>{const t=e.target,box=t.dataset&&t.dataset.rd&&t.closest("[data-rdrole]");if(!box)return;const id=box.dataset.rdrole;(RD[id]=RD[id]||{})[t.dataset.rd]=t.value;rdFoot(id)});
+view.addEventListener("change",e=>{const t=e.target,box=t.dataset&&t.dataset.rd&&t.closest("[data-rdrole]");if(!box)return;const id=box.dataset.rdrole;(RD[id]=RD[id]||{})[t.dataset.rd]=t.value;rdFoot(id)});
+view.addEventListener("click",e=>{
+  let b=e.target.closest("[data-rdsave]");if(b){rdSave(b.dataset.rdsave);return}
+  b=e.target.closest("[data-rddrop]");if(b){delete RD[b.dataset.rddrop];render()}
+});
+view.addEventListener("keydown",e=>{const t=e.target;if(e.key==="Enter"&&t.tagName==="INPUT"&&t.dataset.rd){const box=t.closest("[data-rdrole]");if(box){e.preventDefault();rdSave(box.dataset.rdrole)}}});
 function vRole(id){
   const r=role(id);
   if(!r)return `<div class="card empty">This role is no longer tracked. <a href="#pipeline">Back to pipeline</a></div>`;
   const o=r.outreach||{}, cs=r.contacts||[], withMail=cs.filter(c=>c.email), post=safeUrl(r.postingUrl), m=ui.msg[id], busy=ui.busy[id];
   const toSel=o.to||((withMail[0]||{}).email||"");
   return `<div class="crumbrow"><div class="crumb"><a href="#pipeline">Pipeline</a> / <a href="#co-${slug(r.company)}">${esc(r.company)}</a></div>${roleNav(r)}</div>
-  <div class="head"><div class="rolehead">${ava(r.company,slug(r.company))}<div style="min-width:0"><h1>${esc(r.role)}</h1><div class="muted">${esc(r.company)}${r.location?" · "+esc(r.location):""} ${flags(r)}</div></div></div>
+  <div class="head"><div class="rolehead">${ava(r.company,slug(r.company))}<div style="min-width:0"><h1>${esc(r.role)}</h1><div class="muted">${esc(r.company)}${r.recruiter?" · through "+esc(r.recruiter)+" (recruiting firm)":""}${r.location?" · "+esc(r.location):""} ${flags(r)}</div></div></div>
     <div class="head-actions">${rzButton({roleId:r.id})}${roleLinks(r)}${stageSelect(r)}</div></div>
   <div class="two">
     <div class="stack">
@@ -90,11 +150,8 @@ function vRole(id){
     <div class="stack">
       <div class="card"><div class="card-h"><h2>Dates</h2></div><div class="card-b">${[["appliedOn","Applied on"],["outreachOn","Outreach sent"],["followUpOn","Follow up on"]].map(([f,l])=>`<label class="f">${l}<input class="input" type="date" id="d-${f}" value="${esc(r[f]||"")}" data-role="${esc(id)}" data-f="${f}"></label>`).join("")}</div></div>
       <div class="card"><div class="card-h"><h2>Details</h2></div><div class="card-b">
-        <dl class="kv"><dt>Fit</dt><dd>${esc(r.fit||"Not set")}</dd>${r.source&&!["scan","manual"].includes(r.source)?`<dt>Source</dt><dd>${esc(r.source)}</dd>`:""}<dt>Found</dt><dd>${fmt(r.found)||"Unknown"}${r.posted?" · posted "+fmt(r.posted):""}</dd>${r.gap?`<dt>Gap</dt><dd>${esc(r.gap)}</dd>`:""}</dl>
-        <label class="f">How it started<select class="input" id="e-direction" data-role="${esc(id)}" data-f="direction">${[["","Not set"],["Inbound","Inbound: they came to me"],["Outbound","Outbound: I applied or reached out"]].map(([v,l])=>`<option value="${v||"Not set"}"${roleDirection(r)===v?" selected":""}>${l}</option>`).join("")}</select></label>
-        <label class="f">Location<input class="input" id="e-location" value="${esc(r.location||"")}" data-role="${esc(id)}" data-f="location"></label>
-        <label class="f">Compensation<input class="input" id="e-comp" value="${esc(r.comp||"")}" data-role="${esc(id)}" data-f="comp"></label>
-        <label class="f">Posting link<input class="input" id="e-url" type="url" value="${esc(r.postingUrl||"")}" data-role="${esc(id)}" data-f="postingUrl"></label>
+        <dl class="kv"><dt>Fit</dt><dd>${esc(r.fit||"Not set")}</dd><dt>Found</dt><dd>${fmt(r.found)||"Unknown"}${r.posted?" · posted "+fmt(r.posted):""}</dd>${r.gap?`<dt>Gap</dt><dd>${esc(r.gap)}</dd>`:""}</dl>
+        ${roleDetails(r)}
       </div></div>
       <div class="card"><div class="card-h"><h2>Contacts</h2></div><div class="card-b"><div>${cs.map((c,i)=>contactRow(c,i,id)).join("")||`<div class="small muted">No contact yet.</div>`}</div>${contactFinder(r)}
         <div class="formgrid"><input class="input" id="c-name" placeholder="Name" aria-label="Contact name"><input class="input" id="c-title" placeholder="Title" aria-label="Contact title"><input class="input" id="c-email" type="email" placeholder="Email" aria-label="Contact email"><input class="input" id="c-li" type="url" placeholder="LinkedIn link" aria-label="Contact LinkedIn link"></div>

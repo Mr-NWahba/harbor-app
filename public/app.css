@@ -837,3 +837,8 @@ a.pilltag{text-decoration:none;color:var(--fg)}a.pilltag:hover{background:var(--
 .hf-q{flex:1 1 240px;max-width:340px}.hf-sort{margin-left:auto}.hfbar .sortby select{width:auto}
 .hf-more{display:flex;align-items:center;justify-content:center;gap:16px;padding:14px;border-top:1px solid var(--line)}
 table.tracker th.thplain{font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:right;white-space:nowrap}
+
+/* Role page details form */
+.rd{display:flex;flex-direction:column;gap:12px;margin-top:14px}
+.rd-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}
+.rd-note{color:var(--warn)}

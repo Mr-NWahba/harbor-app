@@ -56,16 +56,43 @@ function starsHtml(r) {
   return `<span class="stars" role="group" aria-label="Excitement, ${n} of 5">${[1, 2, 3, 4, 5].map((i) => `<button class="star${i <= n ? " on" : ""}" data-star="${i}" data-role="${esc(r.id)}" aria-label="${i} star${i === 1 ? "" : "s"}">★</button>`).join("")}</span>`;
 }
 
-function vTracker() {
-  const R = S.roles, count = (s) => R.filter((r) => r.status === s).length;
-  const rows = R.filter((r) => !D.stage || r.status === D.stage).map((r) => ({ r, pay: payRange(r.comp) }));
+// Home filters, on top of the stage bar: a search box, who made the first move, and a few switches.
+const HF = { q: "", dir: "", live: false, remote: false, pay: false, limit: 30 };
+const HOME_PAGE = 30;
+const hfOn = () => !!(HF.q.trim() || HF.dir || HF.live || HF.remote || HF.pay);
+function homeRows() {
+  const words = HF.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = S.roles.filter((r) => (!D.stage || r.status === D.stage)
+    && (!words.length || words.every((w) => (r.company + " " + r.role + " " + (r.location || "")).toLowerCase().includes(w)))
+    && (!HF.dir || (HF.dir === "none" ? !roleDirection(r) : roleDirection(r) === HF.dir))
+    && (!HF.live || !ENDED.includes(r.status))
+    && (!HF.remote || /remote/i.test(r.location || ""))).map((r) => ({ r, pay: payRange(r.comp) })).filter((x) => !HF.pay || x.pay.min);
   const key = {
     role: (x) => x.r.role.toLowerCase(), company: (x) => x.r.company.toLowerCase(), min: (x) => x.pay.min, max: (x) => x.pay.max || x.pay.min,
     location: (x) => String(x.r.location || "").toLowerCase(), status: (x) => STAGES.indexOf(x.r.status), excitement: (x) => Number(x.r.excitement) || 0,
     applied: (x) => x.r.appliedOn || "", found: (x) => x.r.found || "",
   }[D.sort] || ((x) => x.r.found || "");
-  rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * D.dir || a.r.company.localeCompare(b.r.company));
+  return rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * D.dir || a.r.company.localeCompare(b.r.company));
+}
+function homeFilters() {
+  const chip = (k, label) => `<button type="button" class="chip" data-hf="${k}" aria-pressed="${!!HF[k]}">${label}</button>`;
+  return `<div class="hfbar"><input class="input hf-q" id="hf-q" type="search" placeholder="Search company, title or location" autocomplete="off" value="${esc(HF.q)}" aria-label="Search your roles">
+    <label class="sortby"><span>Came from</span><select class="input" data-hfdir aria-label="Inbound or outbound">${[["", "Anywhere"], ["Inbound", "Inbound"], ["Outbound", "Outbound"], ["none", "Not set"]].map(([v, l]) => `<option value="${v}"${HF.dir === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    ${chip("live", "Hide rejected and withdrawn")}${chip("remote", "Remote")}${chip("pay", "Salary listed")}
+    ${hfOn() ? `<button type="button" class="link-btn" data-hf="clear">Clear filters</button>` : ""}</div>`;
+}
+// The table and the line under it. Redrawn by itself while typing in the search box, so the box keeps its place.
+function homeList() {
+  const R = S.roles, rows = homeRows(), shown = rows.slice(0, HF.limit), left = rows.length - shown.length;
   const th = (k, label, cls) => `<th${cls ? ` class="${cls}"` : ""}><button class="thbtn" data-dsort="${k}" aria-label="Sort by ${label}">${label}<span class="sortmark">${D.sort === k ? (D.dir > 0 ? "▲" : "▼") : ""}</span></button></th>`;
+  const scope = D.stage ? ` in ${esc(D.stage === "Approved" ? "In queue" : D.stage)}` : "";
+  return `<div class="card tablewrap">${rows.length ? `<table class="tracker"><thead><tr>${th("role", "Job position")}${th("company", "Company")}${th("min", "Min. salary", "num")}${th("max", "Max. salary", "num")}${th("location", "Location")}${th("status", "Status")}${th("applied", "Applied", "num")}<th class="thplain">Remove</th></tr></thead><tbody>${shown.map(({ r, pay }) => `<tr><td><a class="trole" href="#role-${esc(r.id)}">${esc(r.role)}</a> ${flags(r)}</td><td><a class="kco" href="#co-${slug(r.company)}">${ava(r.company, slug(r.company))}<span>${esc(r.company)}</span></a></td><td class="num">${money(pay.min, pay.cur)}</td><td class="num">${money(pay.max, pay.cur)}</td><td class="muted">${esc(r.location || "")}</td><td>${stageSelect(r)}</td><td class="num muted">${fmt(r.appliedOn)}</td><td class="tdrop">${["Needs review", "Approved"].includes(r.status) ? `<button class="link-btn" data-drop="${esc(r.id)}">${D.drop === r.id ? "Confirm" : "Not interested"}</button>` : ""}</td></tr>`).join("")}</tbody></table>${left > 0 ? `<div class="hf-more"><button type="button" class="btn" data-hf="more">Show ${Math.min(HOME_PAGE, left)} more</button><button type="button" class="link-btn" data-hf="all">Show all ${rows.length}</button></div>` : ""}` : `<div class="empty">${!R.length ? "No roles tracked yet. Use Find roles to browse openings, or New role to add one." : hfOn() ? "No roles match these filters." : "No roles in this stage."}${hfOn() ? ` <button class="link-btn" data-hf="clear">Clear filters</button>` : ""}${D.stage ? ` <button class="link-btn" data-dstage="${esc(D.stage)}">Show all stages</button>` : ""}</div>`}</div>
+  <div class="small muted">${rows.length ? `Showing ${shown.length} of ${rows.length} role${rows.length === 1 ? "" : "s"}${scope}${hfOn() ? " that match your filters" : ""}.` : ""}${D.stage ? " Click the stage again to show all stages." : !hfOn() ? " Click a stage to filter, and a column heading to sort." : ""}</div>`;
+}
+function homeRedraw() { const box = document.getElementById("home-list"); if (box) box.innerHTML = homeList(); else render(); }
+
+function vTracker() {
+  const R = S.roles, count = (s) => R.filter((r) => r.status === s).length;
 
   // What needs attention, as before.
   const due = R.filter(isDue), noOut = R.filter((r) => r.status === "Applied" && !r.outreachOn && !isDue(r)), review = R.filter((r) => r.status === "Needs review");
@@ -81,8 +108,8 @@ function vTracker() {
   ${reviewCard()}
   ${inboxCard()}
   <div class="stagebar" role="group" aria-label="Stages">${STAGES.map((s) => `<button class="stagestep" data-dstage="${s}" aria-pressed="${D.stage === s}"><b class="num">${count(s)}</b><span>${s === "Approved" ? "In queue" : s}</span></button>`).join("")}</div>
-  <div class="card tablewrap">${rows.length ? `<table class="tracker"><thead><tr>${th("role", "Job position")}${th("company", "Company")}${th("min", "Min. salary", "num")}${th("max", "Max. salary", "num")}${th("location", "Location")}${th("status", "Status")}${th("applied", "Applied", "num")}<th aria-label="Remove"></th></tr></thead><tbody>${rows.map(({ r, pay }) => `<tr><td><a class="trole" href="#role-${esc(r.id)}">${esc(r.role)}</a> ${flags(r)}</td><td><a class="kco" href="#co-${slug(r.company)}">${ava(r.company, slug(r.company))}<span>${esc(r.company)}</span></a></td><td class="num">${money(pay.min, pay.cur)}</td><td class="num">${money(pay.max, pay.cur)}</td><td class="muted">${esc(r.location || "")}</td><td>${stageSelect(r)}</td><td class="num muted">${fmt(r.appliedOn)}</td><td class="tdrop">${["Needs review", "Approved"].includes(r.status) ? `<button class="link-btn" data-drop="${esc(r.id)}">${D.drop === r.id ? "Confirm" : "Not interested"}</button>` : ""}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">${R.length ? "No roles in this stage." : "No roles tracked yet. Use Find roles to browse openings, or New role to add one."}${D.stage ? ` <button class="link-btn" data-dstage="${esc(D.stage)}">Show all stages</button>` : ""}</div>`}</div>
-  <div class="small muted">${D.stage ? `Showing ${rows.length} in ${esc(D.stage === "Approved" ? "In queue" : D.stage)}. Click the stage again to show all.` : `${R.length} roles tracked. Click a stage to filter, and a column heading to sort.`}</div>
+  ${homeFilters()}
+  <div id="home-list">${homeList()}</div>
   <div class="two">
     <div class="card"><div class="card-h"><h2>Needs your attention</h2><a class="small" href="#pipeline">Open pipeline</a></div><div class="rows">${att.length ? att.map(([r, why, c]) => `<a class="rowlink" href="#role-${esc(r.id)}"><div class="kco">${ava(r.company, slug(r.company))}<div style="min-width:0"><div class="trunc"><b>${esc(r.company)}</b> · ${esc(r.role)}</div><div class="small muted">${esc(why)}</div></div></div><span class="tag" style="--c:var(${c})">${esc(r.status)}</span></a>`).join("") : `<div class="empty">Nothing needs you right now.</div>`}</div></div>
     <div class="card"><div class="card-h"><h2>Recent activity</h2></div><div class="card-b">${acts.length ? `<div class="timeline">${acts.slice(0, 8).map((x) => `<div><span class="muted">${fmt(String(x.a.at))}</span><span><a href="#role-${esc(x.r.id)}">${esc(x.r.company)}</a> · ${esc(x.a.text)}</span></div>`).join("")}</div>` : `<div class="muted small">Stage changes, drafts and outreach you log will show here.</div>`}</div></div>
@@ -93,7 +120,14 @@ document.addEventListener("click", (e) => {
   const el = (sel) => e.target.closest && e.target.closest(sel);
   let b;
   if ((b = el("[data-ivdir]"))) { D.ivdir = b.dataset.ivdir; render(); return; }
-  if ((b = el("[data-dstage]"))) { D.stage = D.stage === b.dataset.dstage ? "" : b.dataset.dstage; render(); return; }
+  if ((b = el("[data-dstage]"))) { D.stage = D.stage === b.dataset.dstage ? "" : b.dataset.dstage; HF.limit = HOME_PAGE; render(); return; }
+  if ((b = el("[data-hf]"))) {
+    const k = b.dataset.hf;
+    if (k === "more") { HF.limit += HOME_PAGE; return homeRedraw(); }
+    if (k === "all") { HF.limit = Infinity; return homeRedraw(); }
+    if (k === "clear") Object.assign(HF, { q: "", dir: "", live: false, remote: false, pay: false }); else HF[k] = !HF[k];
+    HF.limit = HOME_PAGE; render(); return;
+  }
   if ((b = el("[data-dsort]"))) {
     const k = b.dataset.dsort;
     if (D.sort === k) D.dir = -D.dir; else { D.sort = k; D.dir = ["min", "max", "excitement", "applied"].includes(k) ? -1 : 1; }
@@ -130,3 +164,7 @@ document.addEventListener("change", (e) => {
   else if (name === "home") { const [k, d] = t.value.split(":"); D.sort = k; D.dir = Number(d) || -1; save("jst-hsort", t.value); }
   render();
 });
+
+// Home search: filter as you type, redrawing only the table.
+document.addEventListener("input", (e) => { if (e.target.id === "hf-q") { HF.q = e.target.value; HF.limit = HOME_PAGE; homeRedraw(); } });
+document.addEventListener("change", (e) => { if (e.target.dataset && e.target.dataset.hfdir != null) { HF.dir = e.target.value; HF.limit = HOME_PAGE; render(); } });

@@ -129,6 +129,32 @@ view.addEventListener("click",e=>{
   b=e.target.closest("[data-rddrop]");if(b){delete RD[b.dataset.rddrop];render()}
 });
 view.addEventListener("keydown",e=>{const t=e.target;if(e.key==="Enter"&&t.tagName==="INPUT"&&t.dataset.rd){const box=t.closest("[data-rdrole]");if(box){e.preventDefault();rdSave(box.dataset.rdrole)}}});
+// ---- AIApply: applications it sent, brought in by a sync through Claude ----
+const isAiApply=r=>r&&(r.source==="AIApply"||/^aiapply:/.test(r.importId||""));
+const aiSync=()=>((S.imports||{}).sources||{}).aiapply||null;
+function aiAgo(at){const d=Math.floor((Date.now()-new Date(at).getTime())/864e5);return d<=0?"today":d===1?"yesterday":d+" days ago"}
+// The cover letter sent with an application, folded away until asked for.
+function roleLetter(r){
+  if(!r.coverLetter)return"";
+  return `<div class="card"><details class="letter"><summary><h2>Cover letter</h2><span class="small muted">Sent by ${esc(r.coverLetterFrom||"AIApply")}</span></summary><div class="card-b"><div class="letter-t">${esc(r.coverLetter)}</div><div class="btn-row"><button class="btn" data-copyletter="${esc(r.id)}">Copy</button></div></div></details></div>`;
+}
+// Companies that turned the user down, as one list to paste into AIApply's exclusions.
+function aiExclude(){const seen=new Set();return S.roles.filter(r=>r.status==="Rejected"&&r.company&&!seen.has(r.company.toLowerCase())&&seen.add(r.company.toLowerCase())).map(r=>r.company).sort((a,b)=>a.localeCompare(b))}
+function vAiApplySettings(){
+  const sy=aiSync(),n=S.roles.filter(isAiApply).length,ex=aiExclude();
+  if(!sy&&!n)return"";
+  return `<div class="card" id="set-aiapply"><div class="card-h"><h2>AIApply</h2><span class="small muted">${n} role${n===1?"":"s"} from AIApply</span></div><div class="card-b">
+    <div>${sy?`Last synced ${esc(aiAgo(sy.at))}: ${sy.added} added, ${sy.updated} updated, ${sy.skipped} already there or skipped.`:"Not synced yet."} To sync, open Claude in this project and say "sync AIApply". AIApply only shows its latest 20 applications, so sync every day it is running.</div>
+    <h3 class="set-sub">Companies that turned you down</h3>
+    <div class="small muted">Paste this list into AIApply's excluded companies so it stops applying to them. Harbor cannot change AIApply's settings for you.</div>
+    ${ex.length?`<textarea class="input" id="ai-exclude" rows="${Math.min(8,Math.max(3,Math.ceil(ex.length/3)))}" readonly>${esc(ex.join("\n"))}</textarea><div class="btn-row"><button class="btn" data-copyexclude="">Copy ${ex.length} compan${ex.length===1?"y":"ies"}</button></div>`:`<div class="small muted">No rejected roles in the tracker.</div>`}
+  </div></div>`;
+}
+function copyText(t,done){(navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast(done),()=>toast("Could not copy. Select the text and copy it by hand."))}
+view.addEventListener("click",e=>{
+  let b=e.target.closest("[data-copyexclude]");if(b){copyText(aiExclude().join("\n"),"Copied");return}
+  b=e.target.closest("[data-copyletter]");if(b){const r=role(b.dataset.copyletter);if(r)copyText(r.coverLetter||"","Cover letter copied")}
+});
 function vRole(id){
   const r=role(id);
   if(!r)return `<div class="card empty">This role is no longer tracked. <a href="#pipeline">Back to pipeline</a></div>`;
@@ -142,6 +168,7 @@ function vRole(id){
       ${roleSnapshot(r)}
       ${roleResumeCard(r)}
       ${applyKit(r)}
+      ${roleLetter(r)}
       <div class="card"><div class="card-h"><h2>Interviews</h2><button class="btn" data-act="new-iv" data-role="${esc(id)}">Add interview</button></div><div>${S.ivs.filter(i=>i.roleId===id).sort(ivSort).map(i=>ivRow(i,false)).join("")||`<div class="empty">No interviews logged for this role yet.</div>`}</div></div>
       <div class="card"><div class="card-h"><h2>Notes</h2></div><div class="card-b"><textarea class="input" id="r-notes" rows="4" aria-label="Notes" data-role="${esc(id)}" data-f="notes" placeholder="Interview notes, referrals, anything to remember.">${esc(r.notes||"")}</textarea></div></div>
       <div class="card"><div class="card-h"><h2>Activity</h2></div><div class="card-b">${(r.activity||[]).length?`<div class="timeline">${r.activity.map(a=>`<div><span class="muted">${fmt(String(a.at))}</span><span>${esc(a.text)}</span></div>`).join("")}</div>`:`<div class="small muted">Found ${fmt(r.found)||"recently"}. Stage changes and drafts are logged here.</div>`}</div></div>
@@ -414,7 +441,7 @@ function vSettings(){
   const p=S.profile||{};
   return `<div class="head"><h1>Settings</h1></div>
   `+vFitSettings()+vResumeSettings()+`<div class="card"><div class="card-h"><h2>Extra facts</h2><span class="small muted">Optional</span></div><div class="card-b"><div>The AI already works from your saved resume and LinkedIn profile. Use this box for anything true about you that is on neither: numbers you would share in a conversation, why you are looking, what you want next.</div><textarea class="input" id="s-facts" rows="8" aria-label="Extra facts" placeholder="For example: open to relocating to New York. Closed a $2M deal with a Fortune 50 bank that is not on my resume.">${esc(p.facts||"")}</textarea><div class="small muted">Saved when you click out of the box. Resumes, outreach and fit scores use only your resume, your LinkedIn profile and what is written here. Nothing is ever invented.</div></div></div>
-  `+vGmailSettings()+vZoomSettings()+`
+  `+vGmailSettings()+vZoomSettings()+vAiApplySettings()+`
   <div class="card"><div class="card-h"><h2>Data</h2></div><div class="card-b"><div class="num">${S.roles.length} roles are stored in this tracker, in its own private database.</div></div></div>`+vSearchSettings();
 }
 
@@ -608,6 +635,7 @@ function start(){
   S.db.collection("funding").onSnapshot(s=>{S.funding={};s.docs.forEach(d=>{S.funding[d.id]=d.data()});safeRender()},()=>{});
   S.db.doc("settings/funding").onSnapshot(s=>{S.fundingStatus=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/zoominfo").onSnapshot(s=>{S.zoominfo=s.exists?s.data():null;safeRender()},()=>{});
+  S.db.doc("settings/imports").onSnapshot(s=>{S.imports=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/contacts").onSnapshot(s=>{S.contacts=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/apply").onSnapshot(s=>{S.apply=s.exists?s.data():null;safeRender()},()=>{});
   S.db.doc("settings/gmail").onSnapshot(s=>{S.gmail=s.exists?s.data():null;safeRender()},()=>{});

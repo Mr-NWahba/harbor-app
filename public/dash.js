@@ -57,16 +57,17 @@ function starsHtml(r) {
 }
 
 // Home filters, on top of the stage bar: a search box, who made the first move, and a few switches.
-const HF = { q: "", dir: "", live: false, remote: false, pay: false, limit: 30 };
+const HF = { q: "", dir: "", live: false, remote: false, pay: false, ai: false, limit: 30 };
 const HOME_PAGE = 30;
-const hfOn = () => !!(HF.q.trim() || HF.dir || HF.live || HF.remote || HF.pay);
+const hfOn = () => !!(HF.q.trim() || HF.dir || HF.live || HF.remote || HF.pay || HF.ai);
 function homeRows() {
   const words = HF.q.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = S.roles.filter((r) => (!D.stage || r.status === D.stage)
     && (!words.length || words.every((w) => (r.company + " " + r.role + " " + (r.location || "")).toLowerCase().includes(w)))
     && (!HF.dir || (HF.dir === "none" ? !roleDirection(r) : roleDirection(r) === HF.dir))
     && (!HF.live || !ENDED.includes(r.status))
-    && (!HF.remote || /remote/i.test(r.location || ""))).map((r) => ({ r, pay: payRange(r.comp) })).filter((x) => !HF.pay || x.pay.min);
+    && (!HF.remote || /remote/i.test(r.location || ""))
+    && (!HF.ai || isAiApply(r))).map((r) => ({ r, pay: payRange(r.comp) })).filter((x) => !HF.pay || x.pay.min);
   const key = {
     role: (x) => x.r.role.toLowerCase(), company: (x) => x.r.company.toLowerCase(), min: (x) => x.pay.min, max: (x) => x.pay.max || x.pay.min,
     location: (x) => String(x.r.location || "").toLowerCase(), status: (x) => STAGES.indexOf(x.r.status), excitement: (x) => Number(x.r.excitement) || 0,
@@ -74,11 +75,19 @@ function homeRows() {
   }[D.sort] || ((x) => x.r.found || "");
   return rows.sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0) * D.dir || a.r.company.localeCompare(b.r.company));
 }
+// A reminder when AIApply has not been synced lately. Shown only once it has been used.
+function aiNudge() {
+  const sy = aiSync();
+  if (!sy) return "";
+  const days = Math.floor((Date.now() - new Date(sy.at).getTime()) / 864e5);
+  if (days < 1) return "";
+  return `<div class="ai-nudge"><span><b>AIApply was last synced ${esc(aiAgo(sy.at))}.</b> It only shows its latest 20 applications, so some may be missed. Open Claude in this project and say "sync AIApply".</span><a class="link-btn" href="#settings">Details</a></div>`;
+}
 function homeFilters() {
   const chip = (k, label) => `<button type="button" class="chip" data-hf="${k}" aria-pressed="${!!HF[k]}">${label}</button>`;
   return `<div class="hfbar"><input class="input hf-q" id="hf-q" type="search" placeholder="Search company, title or location" autocomplete="off" value="${esc(HF.q)}" aria-label="Search your roles">
     <label class="sortby"><span>Came from</span><select class="input" data-hfdir aria-label="Inbound or outbound">${[["", "Anywhere"], ["Inbound", "Inbound"], ["Outbound", "Outbound"], ["none", "Not set"]].map(([v, l]) => `<option value="${v}"${HF.dir === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
-    ${chip("live", "Hide rejected and withdrawn")}${chip("remote", "Remote")}${chip("pay", "Salary listed")}
+    ${chip("live", "Hide rejected and withdrawn")}${chip("remote", "Remote")}${chip("pay", "Salary listed")}${S.roles.some(isAiApply) || HF.ai ? chip("ai", "Applied by AIApply") : ""}
     ${hfOn() ? `<button type="button" class="link-btn" data-hf="clear">Clear filters</button>` : ""}
     <span class="hf-sort">${sortSelect("home", HOME_SORTS.some(([v]) => v === D.sort + ":" + D.dir) ? HOME_SORTS : HOME_SORTS.concat([[D.sort + ":" + D.dir, "Custom, by column"]]), D.sort + ":" + D.dir)}</span></div>`;
 }
@@ -109,6 +118,7 @@ function vTracker() {
   ${reviewCard()}
   ${inboxCard()}
   <div class="stagebar" role="group" aria-label="Stages">${STAGES.map((s) => `<button class="stagestep" data-dstage="${s}" aria-pressed="${D.stage === s}"><b class="num">${count(s)}</b><span>${s === "Approved" ? "In queue" : s}</span></button>`).join("")}</div>
+  ${aiNudge()}
   ${homeFilters()}
   <div id="home-list">${homeList()}</div>
   <div class="two">
@@ -126,7 +136,7 @@ document.addEventListener("click", (e) => {
     const k = b.dataset.hf;
     if (k === "more") { HF.limit += HOME_PAGE; return homeRedraw(); }
     if (k === "all") { HF.limit = Infinity; return homeRedraw(); }
-    if (k === "clear") Object.assign(HF, { q: "", dir: "", live: false, remote: false, pay: false }); else HF[k] = !HF[k];
+    if (k === "clear") Object.assign(HF, { q: "", dir: "", live: false, remote: false, pay: false, ai: false }); else HF[k] = !HF[k];
     HF.limit = HOME_PAGE; render(); return;
   }
   if ((b = el("[data-dsort]"))) {

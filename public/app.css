@@ -842,3 +842,13 @@ table.tracker th.thplain{font-size:11.5px;font-weight:600;letter-spacing:.06em;t
 .rd{display:flex;flex-direction:column;gap:12px;margin-top:14px}
 .rd-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:4px}
 .rd-note{color:var(--warn)}
+
+/* AIApply */
+.ai-nudge{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 16px;margin:0 0 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);font-size:14px}
+.letter>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;cursor:pointer;list-style:none}
+.letter>summary::-webkit-details-marker{display:none}
+.letter>summary h2{margin:0}
+.letter-t{white-space:pre-wrap;font-size:14.5px;line-height:1.55;margin-bottom:12px}
+.set-sub{font-size:15px;margin:18px 0 4px}
+#ai-exclude{width:100%;margin:10px 0;font-size:14px}
+.btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}

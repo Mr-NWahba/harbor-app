@@ -25,6 +25,7 @@ import { createContacts, leaderWords } from "./contacts.js";
 import { createSearchHelp } from "./search.js";
 import { createFunding } from "./funding.js";
 import { createLinkReader } from "./link.js";
+import { createImporter, importKey } from "./importer.js";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { DB_PATH, slug } from "./store.js";
 
@@ -69,7 +70,7 @@ const PRIVACY = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name
 </body></html>`;
 const OPEN_FILES = new Set(["/login.css", "/login.js"]);
 
-export function createApp({ store, allowedHosts, secure = false, locked = false, scan = {}, ai = {}, mail = {}, zoom = {}, people = {}, money = {}, noFetch = false }) {
+export function createApp({ store, allowedHosts, secure = false, locked = false, scan = {}, ai = {}, mail = {}, zoom = {}, people = {}, money = {}, noFetch = false, importKey: inKey = "" }) {
   const clients = new Set();
   const jobs = createJobs(store);
   const recs = createRecommender({ store, jobs, get: scan.get, onDoc: (c, id, d) => broadcast(c, id, d), ...ai });
@@ -85,6 +86,8 @@ export function createApp({ store, allowedHosts, secure = false, locked = false,
   const contacts = createContacts({ store, providers: [zoominfo, apollo], onDoc: (c, id, d) => broadcast(c, id, d) });
   const searchHelp = createSearchHelp({ ...ai });
   const links = createLinkReader({ jobs, logos: noFetch ? null : logos, get: scan.get, ...ai });
+  // Applications sent elsewhere, brought in by the sync script. Off when there is no key.
+  const importer = createImporter({ store, links: noFetch ? null : links, onDoc: (c, id, d) => broadcast(c, id, d), key: inKey });
   const funding = createFunding({ store, jobs, zoominfo, logos: noFetch ? null : logos, get: scan.get, getText: scan.getText, onDoc: (c, id, d) => broadcast(c, id, d), ...ai, ...money });
   const outreach = createOutreach({ store, jobs, get: scan.get, page: noFetch ? null : logos.page, ...ai });
   const industries = createIndustries({ store, jobs, onDoc: (c, id, d) => broadcast(c, id, d), ...ai });
@@ -161,6 +164,15 @@ export function createApp({ store, allowedHosts, secure = false, locked = false,
 
   async function api(req, res, parts) {
     const origin = () => `${secure ? "https" : "http"}://${req.headers.host}`;
+    // Applications sent elsewhere. This request comes from the sync script, not from a page,
+    // so it is checked by the import key in place of the sign-in cookie. A request from a
+    // browser page (one that names an origin) is refused.
+    if (parts[0] === "import" && parts[1] === "roles" && parts.length === 2 && req.method === "POST") {
+      if (req.headers.origin || !importer.allowed(req.headers["x-import-key"])) return send(res, 403, { code: "forbidden" });
+      const body = await readJson(req);
+      if (!body || !Array.isArray(body.items)) return send(res, 400, { code: "bad_request" });
+      return send(res, 200, await importer.run({ source: body.source, items: body.items }));
+    }
     // Changes must come from the app's own pages. This stops another website
     // open in the same browser from writing to the tracker.
     if (req.method !== "GET") {
@@ -547,7 +559,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
   const allowedHosts = hosted ? new Set([publicHost]) : new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
-  const server = createApp({ store, allowedHosts, secure: hosted, locked });
+  const server = createApp({ store, allowedHosts, secure: hosted, locked, importKey: importKey() });
   server.listen(port, host, () => {
     const c = store.counts();
     console.log(hosted ? `Job Search Tracker is running at https://${publicHost}` : `Job Search Tracker is running at http://localhost:${port}`);

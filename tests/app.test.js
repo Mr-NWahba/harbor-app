@@ -1655,3 +1655,64 @@ test("starter settings: a new copy begins with the person's own roles, and bad i
   createScanner({ store: b, jobs: createJobs(b), ...offline, starter: {} });
   assert.deepEqual([b.get("settings", "search"), b.get("settings", "watch")], [DEFAULT_SEARCH, DEFAULT_WATCH]);
 });
+
+test("import: applications sent elsewhere are added with the import key, and nothing ended is reopened", async (t) => {
+  const { createImporter, importKey } = await import("../server/importer.js");
+  const dir = mkdtempSync(join(tmpdir(), "imp-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const key = importKey(join(dir, "import-key"));
+  assert.match(key, /^[a-f0-9]{64}$/);
+  assert.equal(importKey(join(dir, "import-key")), key, "the key is made once and kept");
+
+  const store = openStore(":memory:");
+  store.set("roles", "globex-vp-sales", { company: "Globex", role: "VP Sales", status: "Rejected", contacts: [], activity: [] });
+  store.set("roles", "initech-sales-director", { company: "Initech Inc.", role: "Sales Director", status: "Approved", contacts: [], activity: [] });
+  store.set("roles", "hooli-rvp", { company: "Hooli", role: "RVP", status: "Interviewing", appliedOn: "2026-01-02", postingUrl: "https://jobs.example.com/hooli/1", contacts: [], activity: [] });
+  const allowedHosts = new Set();
+  const server = createApp({ store, allowedHosts, importKey: key, noFetch: true });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const host = `127.0.0.1:${server.address().port}`;
+  allowedHosts.add(host);
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const post = (headers, body) => fetch(`http://${host}/api/import/roles`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+  const items = [
+    { company: "Umbrella", title: "Regional Sales Director", url: "https://jobs.example.com/umbrella/9", appliedOn: "2026-02-03", ext: "x:1", letter: "Dear team,\n\n\n\nI would like to apply.  \nSam Lee" },
+    { company: "Globex", title: "VP Sales", url: "https://jobs.example.com/globex/2", ext: "x:2" },
+    { company: "Initech", title: "Sales  Director", ext: "x:3", appliedOn: "2026-02-03" },
+    { company: "Hooli", title: "Regional VP", url: "https://jobs.example.com/hooli/1/", ext: "x:4" },
+    { company: "", title: "Nothing" },
+  ];
+
+  assert.equal((await post({}, { items })).status, 403, "no key is refused");
+  assert.equal((await post({ "x-import-key": "0".repeat(64) }, { items })).status, 403, "a wrong key is refused");
+  assert.equal((await post({ "x-import-key": key, Origin: `http://${host}` }, { items })).status, 403, "a browser page is refused");
+  assert.equal(Object.keys(store.all().roles).length, 3);
+
+  const r = await post({ "x-import-key": key }, { source: "AIApply", items });
+  assert.equal(r.status, 200);
+  const out = await r.json();
+  assert.deepEqual(out.added.map((a) => a.id), ["umbrella-regional-sales-director"]);
+  const added = store.get("roles", "umbrella-regional-sales-director");
+  assert.equal(added.status, "Applied");
+  assert.equal(added.appliedOn, "2026-02-03");
+  assert.equal(added.source, "AIApply");
+  assert.equal(added.coverLetter, "Dear team,\n\nI would like to apply.\nSam Lee", "the cover letter is kept, tidied");
+  assert.equal(store.get("settings", "imports").sources.aiapply.added, 1, "the sync is recorded for the reminder");
+  assert.equal(store.get("roles", "globex-vp-sales").status, "Rejected", "a rejected role is not reopened");
+  const moved = store.get("roles", "initech-sales-director");
+  assert.equal(moved.status, "Applied", "a queued role moves to Applied");
+  assert.equal(moved.appliedOn, "2026-02-03");
+  const hooli = store.get("roles", "hooli-rvp");
+  assert.equal(hooli.status, "Interviewing", "a role further along is left where it is");
+  assert.equal(hooli.appliedOn, "2026-01-02");
+  assert.equal(hooli.importId, "x:4", "matched by its posting link");
+  assert.equal(out.skipped.length, 2);
+
+  const again = await (await post({ "x-import-key": key }, { source: "AIApply", items })).json();
+  assert.equal(again.added.length, 0, "running it twice adds nothing");
+  assert.equal(again.updated.length, 0);
+  assert.equal(Object.keys(store.all().roles).length, 4);
+
+  const off = createImporter({ store, key: "" });
+  assert.equal(off.allowed(""), false, "with no key the door is shut");
+});
